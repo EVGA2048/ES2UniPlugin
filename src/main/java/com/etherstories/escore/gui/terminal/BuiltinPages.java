@@ -12,36 +12,110 @@ import java.util.List;
 final class BuiltinPages {
     private BuiltinPages() {}
 
+    // Only the shell destinations are listed. Applications are entered from the launcher.
     static void register(TerminalHub hub, ES2UniPlugin plugin) {
         hub.registerPage(new TerminalPage() {
-            @Override public String id() { return "overview"; }
-            @Override public String label() { return "概览"; }
-            @Override public String hint() { return "签到 · 邮件 · 钱"; }
-            @Override public List<String> header(Player player, TerminalSession session) {
-                return overviewHeader(plugin, player);
+            public String id() { return "home-screen"; }
+            public String label() { return "首页"; }
+            public List<String> header(Player p, TerminalSession s) {
+                return List.of(p.getName(), "在线 " + Bukkit.getOnlinePlayers().size()
+                        + " · " + plugin.getPlaytimeManager().getFormatted(p));
             }
-            @Override public List<TerminalButton> buttons(Player player, TerminalSession session) {
-                return overview(plugin, player);
+            public List<TerminalButton> buttons(Player p, TerminalSession s) {
+                List<TerminalButton> out = new ArrayList<>();
+                for (String id : List.of("contacts-app", "navigation-app", "wallet-app", "property-app",
+                        "services-app", "music-app", "rewards-app", "equipment-app", "discovery-app", "link-app", "admin")) {
+                    if (id.equals("music-app")) {
+                        out.add(TerminalButton.of("music", "音乐", "点歌、收藏与播放"));
+                        continue;
+                    }
+                    if (id.equals("link-app")) {
+                        if (Bukkit.getPluginManager().isPluginEnabled("ESLink"))
+                            out.add(TerminalButton.of("link", "互通", "跨服市场、箱子与红石"));
+                        continue;
+                    }
+                    TerminalPage app = hub.page(id);
+                    if (app != null && app.visible(p))
+                        out.add(TerminalButton.of("app:" + id, app.label(), app.hint()));
+                }
+                return out;
             }
         });
-        hub.registerPage(page("social", "社交", "好友 · 在线 · 公告",
-                (p, s) -> social(plugin, p)));
-        hub.registerPage(page("travel", "出行", "家 · 传送 · 领地",
-                (p, s) -> travel(plugin, p)));
-        hub.registerPage(page("city", "城市", "市政 · 展示 · 礼包",
-                (p, s) -> city(plugin, p)));
-        hub.registerPage(page("play", "娱乐", "点歌 · 活动 · 特效",
-                (p, s) -> play(plugin, p)));
+        hub.registerPage(page("inbox", "收件箱", "邮件与服务器公告", true,
+                (p, s) -> {
+                    List<TerminalButton> out = new ArrayList<>();
+                    out.addAll(pick(communicationData(plugin,p), "mail", "notices"));
+                    return out;
+                }));
         hub.registerPage(new TerminalPage() {
-            @Override public String id() { return "admin"; }
-            @Override public String label() { return "管理"; }
-            @Override public String hint() { return "活动 · 广播 · 税收"; }
-            @Override public boolean visible(Player player) {
-                return player.hasPermission("es2uni.admin");
+            public String id() { return "account"; }
+            public String label() { return "账户"; }
+            public List<String> header(Player p, TerminalSession s) { return accountHeader(plugin,p); }
+            public List<TerminalButton> buttons(Player p, TerminalSession s) {
+                List<TerminalButton> out = new ArrayList<>(pick(accountData(plugin,p), "afk", "web-pair", "newbie"));
+                out.addAll(pick(communicationData(plugin,p), "status"));
+                out.add(TerminalButton.of("head", "关于 ECOS", "版本信息"));
+                return out;
             }
-            @Override public List<TerminalButton> buttons(Player player, TerminalSession session) {
-                return admin(plugin, player);
-            }
+        });
+        hub.registerPage(page("contacts-app", "通讯录", "好友、玩家与位置共享", false,
+                (p,s) -> pick(communicationData(plugin,p), "friends", "online")));
+        hub.registerPage(page("navigation-app", "位置", "家园、坐标、交通", false,
+                (p,s) -> {
+                    List<TerminalButton> out = new ArrayList<>(pick(locationData(plugin,p),
+                            "home", "sethome", "waypoints", "death", "tpa", "tpahere"));
+                    if (plugin.getConfigManager().isTransitEnabled())
+                        out.add(TerminalButton.of("app:transit-office", "轨道交通", "线路、乘车记录与交通服务"));
+                    return out;
+                }));
+        hub.registerPage(page("wallet-app", "钱包", "余额、转账、交易统计", false,
+                (p,s) -> {
+                    List<TerminalButton> out = new ArrayList<>(pick(accountData(plugin,p),"pay","balance"));
+                    out.addAll(pick(worldData(plugin,p),"trade"));
+                    return out;
+                }));
+        hub.registerPage(page("property-app", "资产", "领地、房产与住宿", false,
+                (p,s) -> {
+                    List<TerminalButton> out = new ArrayList<>(pick(locationData(plugin,p),"my-territory"));
+                    out.addAll(pick(worldData(plugin,p),"estate","hotel","hotel-checkout"));
+                    return out;
+                }));
+        hub.registerPage(page("services-app", "公共服务", "委托、保险与回收", false,
+                (p,s) -> {
+                    List<TerminalButton> out = new ArrayList<>();
+                    out.add(TerminalButton.of("app:jobs", "委托中心", plugin.getJobBoardManager().listActive().size()+" 项开放委托"));
+                    out.add(TerminalButton.of("app:insurance", "保险", "保障与备份"));
+                    out.add(TerminalButton.of("app:recycle", "回收站", "查看可回收物品"));
+                    out.add(TerminalButton.of("muni.clean", "清理投票", "申请清理掉落物"));
+                    return out;
+                }));
+        hub.registerPage(page("music-app", "音乐", "点歌、收藏与播放", false,
+                (p,s) -> pick(mediaData(plugin,p),"music","music-listen")));
+        hub.registerPage(page("rewards-app", "日历与奖励", "签到、活动和每日奖励", false,
+                (p,s) -> {
+                    List<TerminalButton> out = new ArrayList<>(pick(accountData(plugin,p),"checkin"));
+                    out.addAll(pick(worldData(plugin,p),"lucky","kit"));
+                    out.addAll(pick(mediaData(plugin,p),"events"));
+                    return out;
+                }));
+        hub.registerPage(page("equipment-app", "装备", "技能与外观", false,
+                (p,s) -> pick(mediaData(plugin,p),"skillshop","aura")));
+        hub.registerPage(page("discovery-app", "探索", "公开领地、展示与排行榜", false,
+                (p,s) -> {
+                    List<TerminalButton> out = new ArrayList<>(pick(locationData(plugin,p),"hot-places"));
+                    out.addAll(pick(worldData(plugin,p),"showcase"));
+                    out.addAll(pick(communicationData(plugin,p),"leaderboard"));
+                    return out;
+                }));
+        hub.registerPage(page("link-app", "互通", "跨服市场、箱子与红石", false,
+                (p,s) -> pick(mediaData(plugin,p),"link")));
+        hub.registerPage(new TerminalPage() {
+            public String id() { return "admin"; }
+            public String label() { return "管理控制台"; }
+            public String hint() { return "服务器管理"; }
+            public boolean visible(Player p) { return p.hasPermission("es2uni.admin"); }
+            public boolean listed(Player p) { return false; }
+            public List<TerminalButton> buttons(Player p, TerminalSession s) { return admin(plugin,p); }
         });
     }
 
@@ -49,43 +123,37 @@ final class BuiltinPages {
         List<TerminalButton> get(Player player, TerminalSession session);
     }
 
-    private static TerminalPage page(String id, String label, String hint, Buttons buttons) {
+    private static TerminalPage page(String id, String label, String hint, boolean listed, Buttons buttons) {
         return new TerminalPage() {
-            @Override public String id() { return id; }
-            @Override public String label() { return label; }
-            @Override public String hint() { return hint; }
-            @Override public List<TerminalButton> buttons(Player player, TerminalSession session) {
-                return buttons.get(player, session);
+            public String id() { return id; }
+            public String label() { return label; }
+            public String hint() { return hint; }
+            public boolean listed(Player player) { return listed; }
+            public List<TerminalButton> buttons(Player player, TerminalSession session) {
+                List<TerminalButton> out = new ArrayList<>();
+                if (!listed) out.add(TerminalButton.of("list.back", "← 返回"));
+                out.addAll(buttons.get(player,session));
+                return out;
             }
         };
     }
 
-    private static List<String> overviewHeader(ES2UniPlugin plugin, Player player) {
-        boolean checked = plugin.getCheckInManager().hasCheckedInToday(player.getUniqueId());
-        int streak = plugin.getCheckInManager().getStreak(player.getUniqueId());
-        int unread = plugin.getMailManager().unreadCount(player.getUniqueId());
-        String stay = plugin.getConfigManager().isHotelEnabled() && plugin.getHotelManager() != null
-                ? plugin.getHotelManager().stayLabel(player.getUniqueId()) : null;
-        String pt = plugin.getPlaytimeManager().getFormatted(player);
-        String journey = plugin.getConfigManager().isTransitEnabled() && plugin.getTransitManager() != null
-                ? plugin.getTransitManager().journeyHint(player.getUniqueId()) : null;
-        List<String> h = new ArrayList<>();
-        h.add(EcosStyle.BOOK_MUTED + EcosStyle.hello(player.getName()));
-        h.add(EcosStyle.BOOK_INK + "签到  "
-                + (checked ? EcosStyle.BOOK_JIQING + "已签" : EcosStyle.BOOK_ORANGE + "未签")
-                + EcosStyle.BOOK_MUTED + "  ·  连" + streak);
-        h.add(EcosStyle.BOOK_INK + "邮件  "
-                + (unread > 0 ? EcosStyle.BOOK_ORANGE + unread + " 未读" : EcosStyle.BOOK_MUTED + "无未读"));
-        if (stay != null) h.add(EcosStyle.BOOK_ORANGE + "入住  " + stay);
-        else h.add(EcosStyle.BOOK_INK + "在线  " + EcosStyle.BOOK_COBALT + Bukkit.getOnlinePlayers().size());
-        h.add(journey != null
-                ? EcosStyle.BOOK_JIQING + journey
-                : EcosStyle.BOOK_INK + "时长  " + EcosStyle.BOOK_MUTED + pt);
-        h.add("");
-        return h;
+    private static List<TerminalButton> pick(List<TerminalButton> source, String... ids) {
+        List<TerminalButton> out = new ArrayList<>();
+        for (String id : ids)
+            for (TerminalButton button : source)
+                if (id.equals(button.id())) out.add(button);
+        return out;
     }
 
-    private static List<TerminalButton> overview(ES2UniPlugin plugin, Player player) {
+    private static List<String> accountHeader(ES2UniPlugin plugin, Player player) {
+        return List.of(player.getName(),
+                "在线时长  " + plugin.getPlaytimeManager().getFormatted(player),
+                "连接延迟  " + player.getPing() + " ms",
+                "状态  " + (plugin.getAfkManager().isAFK(player) ? "离开" : "在线"));
+    }
+
+    private static List<TerminalButton> accountData(ES2UniPlugin plugin, Player player) {
         List<TerminalButton> out = new ArrayList<>();
         boolean checked = plugin.getCheckInManager().hasCheckedInToday(player.getUniqueId());
         int streak = plugin.getCheckInManager().getStreak(player.getUniqueId());
@@ -105,7 +173,7 @@ final class BuiltinPages {
         } else {
             out.add(TerminalButton.of("balance", EcosStyle.BOOK_MUTED + "无经济", "需要 Vault"));
         }
-        out.add(TerminalButton.of("web-pair", EcosStyle.BOOK_JIQING + "网页", "查看 ECOS Token"));
+        out.add(TerminalButton.of("web-pair", EcosStyle.BOOK_JIQING + "网页连接", "查看 ECOS Token"));
         if (stay != null) {
             out.add(TerminalButton.of("hotel-checkout", EcosStyle.BOOK_ORANGE + "退房", stay));
             out.add(TerminalButton.of("hotel", EcosStyle.BOOK_COBALT + "酒店", "打开列表"));
@@ -123,7 +191,7 @@ final class BuiltinPages {
         return out;
     }
 
-    private static List<TerminalButton> social(ES2UniPlugin plugin, Player player) {
+    private static List<TerminalButton> communicationData(ES2UniPlugin plugin, Player player) {
         List<TerminalButton> out = new ArrayList<>();
         int friends = plugin.getFriendManager().getFriends(player.getUniqueId()).size();
         int reqs = plugin.getFriendManager().getPendingRequests(player.getUniqueId()).size();
@@ -141,15 +209,15 @@ final class BuiltinPages {
         out.add(TerminalButton.of("notices", EcosStyle.BOOK_INK + "公告",
                 plugin.getNoticeManager().getNotices().size() + " 条"));
         out.add(TerminalButton.of("leaderboard", EcosStyle.BOOK_ORANGE + "时长榜", "打开"));
-        out.add(TerminalButton.of("status", EcosStyle.BOOK_COBALT + "签名",
+        out.add(TerminalButton.of("status", EcosStyle.BOOK_COBALT + "个人签名",
                 status != null ? status : "未设置"));
         return out;
     }
 
-    private static List<TerminalButton> travel(ES2UniPlugin plugin, Player player) {
+    private static List<TerminalButton> locationData(ES2UniPlugin plugin, Player player) {
         List<TerminalButton> out = new ArrayList<>();
         if (plugin.getEssentialsHook().isEnabled()) {
-            out.add(TerminalButton.of("home", EcosStyle.BOOK_COBALT + "家",
+            out.add(TerminalButton.of("home", EcosStyle.BOOK_COBALT + "家园",
                     plugin.getEssentialsHook().getHomes(player).size() + " 个"));
             out.add(TerminalButton.of("sethome", EcosStyle.BOOK_JIQING + "设家", "在此设家"));
             out.add(TerminalButton.of("tpa", EcosStyle.BOOK_ORANGE + "传送", "TPA 到别人那里"));
@@ -169,12 +237,12 @@ final class BuiltinPages {
                         + last.x() + "," + last.y() + "," + last.z()));
         out.add(TerminalButton.of("my-territory", EcosStyle.BOOK_JIQING + "领地",
                 plugin.getRegionManager().getByOwner(player.getUniqueId()).size() + " 块"));
-        out.add(TerminalButton.of("hot-places", EcosStyle.BOOK_ORANGE + "热门",
+        out.add(TerminalButton.of("hot-places", EcosStyle.BOOK_ORANGE + "公开领地",
                 "公开 " + plugin.getRegionManager().getPublicTerritories().size()));
         return out;
     }
 
-    private static List<TerminalButton> city(ES2UniPlugin plugin, Player player) {
+    private static List<TerminalButton> worldData(ES2UniPlugin plugin, Player player) {
         List<TerminalButton> out = new ArrayList<>();
         if (plugin.getConfigManager().isEstateEnabled()) {
             int rooms = plugin.getEstateManager() == null ? 0
@@ -198,7 +266,7 @@ final class BuiltinPages {
         out.add(TerminalButton.of("municipal", EcosStyle.BOOK_COBALT + "市政",
                 "招工 · 保险" + (plugin.getConfigManager().isTransitEnabled() ? " · 交通" : "")
                         + "  委托 " + jobs));
-        out.add(TerminalButton.of("kit", EcosStyle.BOOK_ORANGE + "Kit", "新手包 / 礼包"));
+        out.add(TerminalButton.of("kit", EcosStyle.BOOK_ORANGE + "礼包", "新手包 / 礼包"));
         boolean luckyDone = !plugin.getLuckyBlockManager().canDraw(player.getUniqueId());
         int tickets = plugin.getLuckyBlockManager().getTickets(player.getUniqueId());
         String luckyName = plugin.getLuckyBlockManager().displayName();
@@ -209,16 +277,16 @@ final class BuiltinPages {
         String vol = plugin.getVaultHook().isEnabled()
                 ? plugin.getVaultHook().format(trade.getTotalVolume())
                 : String.format("%.2f", trade.getTotalVolume());
-        out.add(TerminalButton.of("trade", EcosStyle.BOOK_ORANGE + "交易榜", "今日 " + vol));
+        out.add(TerminalButton.of("trade", EcosStyle.BOOK_ORANGE + "交易统计", "今日 " + vol));
         out.add(TerminalButton.of("showcase", EcosStyle.BOOK_JIQING + "展示",
                 plugin.getShowcaseManager().all().size() + " 处"));
         return out;
     }
 
-    private static List<TerminalButton> play(ES2UniPlugin plugin, Player player) {
+    private static List<TerminalButton> mediaData(ES2UniPlugin plugin, Player player) {
         List<TerminalButton> out = new ArrayList<>();
         plugin.getAllMusicHook().ensureHooked(plugin.getLogger());
-        out.add(TerminalButton.of("music", EcosStyle.BOOK_COBALT + "点歌",
+        out.add(TerminalButton.of("music", EcosStyle.BOOK_COBALT + "音乐播放器",
                 plugin.getAllMusicHook().isAvailable() ? "AllMusic 已连接" : "AllMusic 未加载"));
         if (plugin.getAllMusicHook().isAvailable()) {
             boolean muted = plugin.getAllMusicHook().isMuted(player);
@@ -248,6 +316,8 @@ final class BuiltinPages {
 
     private static List<TerminalButton> admin(ES2UniPlugin plugin, Player player) {
         List<TerminalButton> out = new ArrayList<>();
+        out.add(TerminalButton.of("list.back", "← 返回"));
+        out.add(TerminalButton.of("muni.pve", "PVE 工具", "刷怪棒与精英棒"));
         var tax = plugin.getTaxManager();
         out.add(TerminalButton.of("adm-events", EcosStyle.BOOK_ORANGE + "活动", "打开"));
         out.add(TerminalButton.of("adm-bc", EcosStyle.BOOK_ORANGE + "广播", "打开"));
@@ -256,7 +326,7 @@ final class BuiltinPages {
                 plugin.getRegionManager().getAllTerritories().size() + " 块"));
         out.add(TerminalButton.of("adm-regions", EcosStyle.BOOK_COBALT + "地区",
                 plugin.getRegionManager().getDistricts().size() + " 个"));
-        out.add(TerminalButton.of("adm-kit", EcosStyle.BOOK_ORANGE + "Kit", "打开"));
+        out.add(TerminalButton.of("adm-kit", EcosStyle.BOOK_ORANGE + "礼包", "打开"));
         out.add(TerminalButton.of("adm-tax", EcosStyle.BOOK_INK + "税收",
                 "转账 " + (tax.isPayTaxEnabled() ? "开" : "关")
                         + "  箱子店 " + (tax.isQuickShopTaxEnabled() ? "开" : "关")));

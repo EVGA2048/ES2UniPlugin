@@ -252,13 +252,32 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         for (String line : text) textArr.add(line);
         o.add("text", textArr);
 
+        JsonArray trail = new JsonArray();
+        String root = "";
+        if (hub != null && session != null) {
+            for (String id : session.trail()) {
+                TerminalPage node = hub.page(id);
+                if (node == null) continue;
+                if (root.isEmpty() && node.listed(player)) root = id;
+                JsonObject entry = new JsonObject();
+                entry.addProperty("id", id);
+                entry.addProperty("label", plain(node.label()));
+                trail.add(entry);
+            }
+        }
+        o.add("trail", trail);
+        o.addProperty("back", session != null && (!"home-screen".equals(session.pageId())
+                && (page == null || !page.listed(player) || session.hasBack())));
+        o.addProperty("root", root.isEmpty() ? "home-screen" : root);
+
         JsonArray tabs = new JsonArray();
         if (hub != null) {
             for (TerminalPage tab : hub.visiblePages(player)) {
                 JsonObject t = new JsonObject();
                 t.addProperty("id", tab.id());
                 t.addProperty("label", plain(tab.label()));
-                t.addProperty("active", tab.id().equals(session == null ? null : session.pageId()));
+                t.addProperty("active", tab.id().equals(root.isEmpty() ? "home-screen" : root));
+                if ("inbox".equals(tab.id())) t.addProperty("count", plugin.getMailManager().unreadCount(player.getUniqueId()));
                 tabs.add(t);
             }
         }
@@ -346,6 +365,23 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                 next = JsonParser.parseString(new String(nextBytes, StandardCharsets.UTF_8)).getAsJsonObject();
                 schema = next.get("schema").getAsInt();
                 plugin.getLogger().info("ECOS UI schema 1 已备份并升级至 schema 2");
+            }
+            if (schema == 2 && !next.has("layoutRevision") && next.has("templates")
+                    && next.getAsJsonObject("templates").has("pages")
+                    && next.getAsJsonObject("templates").getAsJsonObject("pages").has("overview")) {
+                // Preserve the previous file and custom theme/motion while replacing the obsolete navigation tree.
+                try (var in = plugin.getResource("ui.json")) {
+                    if (in != null) {
+                        JsonObject fresh = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+                        for (String key : List.of("theme", "motion", "window"))
+                            if (next.has(key)) fresh.add(key, next.get(key));
+                        File backup = new File(plugin.getDataFolder(), "ui.layout1." + System.currentTimeMillis() + ".json.bak");
+                        Files.copy(file.toPath(), backup.toPath());
+                        nextBytes = GSON.toJson(fresh).getBytes(StandardCharsets.UTF_8);
+                        Files.write(file.toPath(), nextBytes);
+                        next = fresh;
+                    }
+                }
             }
             if (schema != 2 || nextBytes.length > MAX_DEFINITION)
                 throw new IllegalArgumentException("unsupported UI schema or size: " + schema);

@@ -244,6 +244,7 @@ public final class InventoryTerminalView implements TerminalView, Listener {
         if (id == null) return Material.PAPER;
         if (id.startsWith("adm-")) return Material.COMMAND_BLOCK;
         if (id.startsWith("tab:")) return Material.PAPER;
+        if (id.startsWith("app:")) return Material.BOOK;
         return switch (id) {
             case "checkin" -> Material.CLOCK;
             case "mail" -> Material.PAPER;

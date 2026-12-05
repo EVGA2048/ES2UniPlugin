@@ -298,6 +298,7 @@ final class ChestlessPages {
             hub.refresh(p);
         });
         hub.registerAction("act.pay", (p, s, raw) -> {
+            s.put("pay-origin", s.pageId());
             UUID id = plugin.getPlayerActionGUI().getTarget(p);
             if (id == null) return;
             Bukkit.getScheduler().runTask(plugin, () ->
@@ -307,7 +308,7 @@ final class ChestlessPages {
             var pay = plugin.getPayConfirmGUI().getPending(p);
             plugin.getPayConfirmGUI().cleanup(p);
             if (pay == null) {
-                hub.open(p, s.get("from") == null ? "overview" : s.get("from"));
+                hub.returnTo(p, s.get("pay-origin"));
                 return;
             }
             if (pay.all()) {
@@ -321,11 +322,11 @@ final class ChestlessPages {
                 p.sendMessage(ColorUtil.colorize(error != null ? "&8[ECOS] &7转账失败: " + error
                         : "&8[ECOS] &7已转账 &f" + plugin.getVaultHook().format(pay.amount())));
             }
-            hub.open(p, s.get("from") == null ? "overview" : s.get("from"));
+            hub.returnTo(p, s.get("pay-origin"));
         });
         hub.registerAction("pay.no", (p, s, raw) -> {
             plugin.getPayConfirmGUI().cleanup(p);
-            hub.open(p, s.get("from") == null ? "overview" : s.get("from"));
+            hub.returnTo(p, s.get("pay-origin"));
         });
         hub.registerAction("ck.do", (p, s, raw) -> {
             String msg = plugin.getCheckInManager().checkInWithReward(p);

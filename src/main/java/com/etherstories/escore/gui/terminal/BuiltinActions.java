@@ -29,26 +29,26 @@ final class BuiltinActions {
             later(plugin, () -> plugin.getSkillShopGUI().openAdmin(p));
         });
         hub.registerAction("friends", (p, s, raw) -> {
-            s.put("from", "social");
+            s.put("from", s.pageId());
             hub.open(p, "friends-list");
         });
         hub.registerAction("mail", (p, s, raw) -> {
-            s.put("from", s.pageId() == null ? "overview" : s.pageId());
+            s.put("from", s.pageId() == null ? "home-screen" : s.pageId());
             hub.open(p, "mail-list");
         });
         hub.registerAction("online", (p, s, raw) -> {
-            s.put("from", "social");
+            s.put("from", s.pageId());
             hub.open(p, "online-list");
         });
         hub.registerAction("notices", (p, s, raw) -> {
             plugin.getNewbieGuideManager().mark(p.getUniqueId(),
                     com.etherstories.escore.managers.NewbieGuideManager.Step.READ_NOTICE);
-            s.put("from", "social");
+            s.put("from", s.pageId());
             hub.open(p, "notices-list");
         });
         hub.registerAction("leaderboard", (p, s, raw) -> later(plugin, () -> plugin.getLeaderboardGUI().open(p)));
         hub.registerAction("waypoints", (p, s, raw) -> {
-            s.put("from", "travel");
+            s.put("from", s.pageId());
             hub.open(p, "wp-list");
         });
         hub.registerAction("status", (p, s, raw) -> plugin.getAnvilInputGUI().openForStatus(p));
@@ -131,7 +131,7 @@ final class BuiltinActions {
         hub.registerAction("afk", (p, s, raw) -> plugin.getAfkManager().manualToggle(p));
         hub.registerAction("home", (p, s, raw) -> {
             if (!plugin.getEssentialsHook().isEnabled()) return;
-            s.put("from", "travel");
+            s.put("from", s.pageId());
             hub.open(p, "homes");
         });
         hub.registerAction("sethome", (p, s, raw) -> {
@@ -148,6 +148,7 @@ final class BuiltinActions {
         });
         hub.registerAction("pay", (p, s, raw) -> {
             if (!plugin.getVaultHook().isEnabled()) return;
+            s.put("pay-origin", s.pageId());
             later(plugin, () -> plugin.getPlayerSelectGUI().open(p, PlayerSelectGUI.SelectContext.PAY));
         });
         hub.registerAction("adm-events", (p, s, raw) -> {

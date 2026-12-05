@@ -58,7 +58,64 @@ public final class TerminalHub {
     }
 
     public TerminalPage page(String id) {
-        return id == null ? null : pages.get(id);
+        return id == null ? null : pages.get(canonical(id));
+    }
+
+    public static String canonical(String id) {
+        if (id == null) return null;
+        return switch (id) {
+            case "overview" -> "home-screen";
+            case "social" -> "contacts-app";
+            case "travel" -> "navigation-app";
+            case "city" -> "services-app";
+            case "play" -> "music-app";
+            default -> id;
+        };
+    }
+
+    private boolean accessible(Player player, String id) {
+        TerminalPage p = page(id);
+        if (id == null || p == null || featurePageDisabled(id) || !p.visible(player)) return false;
+        if (id.startsWith("admin-") || id.equals("admin") || id.equals("kit-edit")
+                || id.equals("estate-mine-admin") || id.equals("skillshop-admin")
+                || List.of("transit-admin","transit-station","transit-edges","transit-types",
+                "transit-type-edit","transit-announce","transit-claims","transit-riders").contains(id))
+            return player.hasPermission("es2uni.admin");
+        return true;
+    }
+
+    public void launch(Player player) {
+        TerminalSession session = sessions.computeIfAbsent(player.getUniqueId(), id -> new TerminalSession());
+        session.reset("home-screen");
+        open(player);
+    }
+
+    public void back(Player player) {
+        TerminalSession session = sessions.get(player.getUniqueId());
+        if (session == null) return;
+        while (session.pop()) {
+            if (accessible(player, session.pageId())) {
+                view.refresh(player, session);
+                return;
+            }
+        }
+        session.reset("home-screen");
+        view.refresh(player, session);
+    }
+
+    public void returnTo(Player player, String requested) {
+        TerminalSession session = sessions.get(player.getUniqueId());
+        String target = canonical(requested);
+        if (session == null) return;
+        if (target != null && accessible(player,target)) {
+            if (target.equals(session.pageId())) { view.refresh(player,session); return; }
+            if (session.trail().contains(target)) {
+                while (session.pop() && !target.equals(session.pageId())) { }
+                view.refresh(player,session);
+                return;
+            }
+        }
+        back(player);
     }
 
     public List<TerminalPage> visiblePages(Player player) {
@@ -107,24 +164,17 @@ public final class TerminalHub {
 
     public void open(Player player, String pageId) {
         TerminalSession session = sessions.computeIfAbsent(player.getUniqueId(), id -> new TerminalSession());
-        if (pageId != null) {
-            TerminalPage page = pages.get(pageId);
-            if (page != null && !featurePageDisabled(pageId) && page.visible(player)) {
-                String cur = session.pageId();
-                if (cur != null && !pageId.equals(cur)) {
-                    TerminalPage prev = pages.get(cur);
-                    if (!page.listed(player) && prev != null && prev.listed(player))
-                        session.put("from", cur);
-                }
-                if (!pageId.equals(cur)) session.put("off", "0");
-                session.setPageId(pageId);
+        pageId = canonical(pageId);
+        if (pageId != null && accessible(player,pageId)) {
+            if (session.pageId() == null) session.reset("home-screen");
+            String cur = session.pageId();
+            if (cur != null && !cur.equals(pageId)) {
+                TerminalPage prev = page(cur);
+                if (prev != null && prev.listed(player)) session.put("from", cur);
             }
+            session.navigate(pageId);
         }
-        if (session.pageId() == null || page(session.pageId()) == null
-                || featurePageDisabled(session.pageId())
-                || !page(session.pageId()).visible(player)) {
-            session.setPageId(firstVisible(player));
-        }
+        if (!accessible(player,session.pageId())) session.reset("home-screen");
         view.open(player, session);
         try {
             if (plugin.getNewbieGuideManager() != null)
@@ -136,6 +186,7 @@ public final class TerminalHub {
     public void refresh(Player player) {
         TerminalSession session = sessions.get(player.getUniqueId());
         if (session == null) open(player);
+        else if (!accessible(player,session.pageId())) launch(player);
         else view.refresh(player, session);
     }
 
@@ -154,12 +205,25 @@ public final class TerminalHub {
             if (session == null) return;
         }
         if (actionId.startsWith("tab:") || actionId.startsWith("tab.")) {
-            String id = actionId.substring(4).toLowerCase();
-            TerminalPage page = pages.get(id);
-            if (page == null || featurePageDisabled(id) || !page.visible(player)) return;
-            session.setPageId(id);
+            String id = canonical(actionId.substring(4).toLowerCase(java.util.Locale.ROOT));
+            TerminalPage destination = page(id);
+            if (!accessible(player,id) || destination == null || !destination.listed(player)) return;
+            if (id.equals(session.pageId())) return;
+            session.reset(id);
             playClick(player);
             view.refresh(player, session);
+            return;
+        }
+        if ("nav.back".equals(actionId) || "list.back".equals(actionId)) {
+            playClick(player);
+            back(player);
+            return;
+        }
+        if (actionId.startsWith("app:")) {
+            String id = actionId.substring(4);
+            if (!allowed(player,session,actionId) || !accessible(player,id)) return;
+            playClick(player);
+            open(player,id);
             return;
         }
         if (!allowed(player, session, actionId)) return;
@@ -173,7 +237,7 @@ public final class TerminalHub {
         if (featureActionDisabled(actionId)) return false;
         if (actionId.equals("close") || actionId.equals("head")) return true;
         TerminalPage page = page(session.pageId());
-        if (page == null) return false;
+        if (page == null || !accessible(player,session.pageId())) return false;
         for (TerminalButton button : page.buttons(player, session)) {
             if (button.id().equals(actionId)) return true;
         }
@@ -182,7 +246,7 @@ public final class TerminalHub {
 
     private String firstVisible(Player player) {
         for (TerminalPage page : pages.values()) {
-            if (page.visible(player)) return page.id();
+            if (accessible(player,page.id()) && page.listed(player)) return page.id();
         }
         return null;
     }

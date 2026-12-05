@@ -1132,7 +1132,11 @@ public class AnvilInputGUI {
         final String go = page;
         Bukkit.getScheduler().runTask(plugin, () -> {
             var hub = plugin.getTerminalHub();
-            if (hub != null) hub.open(player, go == null ? "overview" : go);
+            if (hub != null) {
+                if (go == null) hub.open(player);
+                else if (hub.session(player) != null && hub.session(player).trail().contains(com.etherstories.escore.gui.terminal.TerminalHub.canonical(go))) hub.returnTo(player, go);
+                else hub.open(player, go);
+            }
         });
     }
 

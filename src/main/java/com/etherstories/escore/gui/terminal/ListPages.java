@@ -30,8 +30,7 @@ final class ListPages {
 
     static void registerActions(TerminalHub hub, ES2UniPlugin plugin) {
         hub.registerAction("list.back", (p, s, raw) -> {
-            String from = s.get("from");
-            hub.open(p, from == null || from.isBlank() ? "overview" : from);
+            hub.back(p);
         });
         hub.registerAction("home.go", (p, s, raw) -> {
             if (raw == null || raw.isBlank()) return;

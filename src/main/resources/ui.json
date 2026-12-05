@@ -16,10 +16,10 @@
   },
   "shell": {
     "brand": "ECOS",
-    "caption": "ETHERSTORIES / TERMINAL",
-    "navigation": "rail",
+    "caption": "ETHERSTORIES",
+    "navigation": "top",
     "railWidth": 112,
-    "gap": 12
+    "gap": 14
   },
   "motion": {
     "open": 240,
@@ -30,15 +30,13 @@
   },
   "labels": {
     "close": "关闭",
-    "empty": "暂无内容"
+    "empty": "暂无内容",
+    "back": "返回"
   },
   "navigationCodes": {
-    "overview": "01",
-    "social": "02",
-    "travel": "03",
-    "city": "04",
-    "play": "05",
-    "admin": "06"
+    "home-screen": "",
+    "inbox": "",
+    "account": ""
   },
   "templates": {
     "default": [
@@ -50,47 +48,11 @@
       },
       {
         "type": "actions",
-        "columns": 2
+        "columns": 1
       }
     ],
     "pages": {
-      "overview": [
-        {
-          "type": "heading"
-        },
-        {
-          "type": "text",
-          "label": "账户状态"
-        },
-        {
-          "type": "space",
-          "size": 6
-        },
-        {
-          "type": "actions",
-          "label": "常用功能",
-          "columns": 2,
-          "include": [
-            "checkin",
-            "mail",
-            "pay",
-            "balance",
-            "web-pair"
-          ]
-        },
-        {
-          "type": "actions",
-          "columns": 1,
-          "exclude": [
-            "checkin",
-            "mail",
-            "pay",
-            "balance",
-            "web-pair"
-          ]
-        }
-      ],
-      "social": [
+      "home-screen": [
         {
           "type": "heading"
         },
@@ -98,10 +60,44 @@
           "type": "text"
         },
         {
+          "type": "space",
+          "size": 8
+        },
+        {
           "type": "actions",
-          "columns": 2
+          "label": "应用",
+          "columns": 3,
+          "style": "launcher"
+        }
+      ],
+      "inbox": [
+        {
+          "type": "heading"
+        },
+        {
+          "type": "actions",
+          "columns": 1,
+          "style": "list"
+        }
+      ],
+      "account": [
+        {
+          "type": "heading"
+        },
+        {
+          "type": "text"
+        },
+        {
+          "type": "divider",
+          "size": 8
+        },
+        {
+          "type": "actions",
+          "columns": 1,
+          "style": "list"
         }
       ]
     }
-  }
+  },
+  "layoutRevision": 2
 }

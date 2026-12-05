@@ -12,10 +12,10 @@ All Rights Reserved. See [LICENSE](LICENSE).
 
 ## ECOS 9.5.0 · UI preview
 
-配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.2.0。
+配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.3.0。
 服务端构建：`mvn -DskipTests package`，产物
-`target/ES2UniPlugin-1.20.85-ecos-preview.jar`。测试服替换旧插件 JAR（不要同时保留两个版本），重启。
-客户端使用 NeoForge 1.21.1，仅安装 0.2.0 客户端 JAR。
+`target/ES2UniPlugin-1.20.86-ecos-preview.jar`。测试服替换旧插件 JAR（不要同时保留两个版本），重启。
+客户端使用 NeoForge 1.21.1，仅安装 0.3.0 客户端 JAR。
 
 - `terminal.ui-mode: auto`，`terminal.client-ui.enabled: true`，protocol 1。
 - `plugins/ES2UniPlugin/ui.json` 是服务端界面文档，schema 2；首次读取 schema 1 会备份为
@@ -29,3 +29,15 @@ All Rights Reserved. See [LICENSE](LICENSE).
 打开终端后修改 accent、navigation、columns、motion.page 并 /ecos uireload；
 尝试错误 JSON 后恢复；切换 plugin 模式；验证客户端 GUI scale 2/3/4。
 实际测试服联机与视觉验证由测试机完成。
+
+
+### 系统层级 / layout revision 2
+
+首页（应用启动器）、收件箱（邮件、公告）、账户（签名、状态、连接、帮助）是全局入口。
+其余应用是独立路由：通讯录、位置、钱包、资产、公共服务、音乐、日历与奖励、装备、探索、互通（ESLink 启用时）、管理控制台（管理员）。
+公共服务中直接进入委托、保险、回收与清理投票；交通入口放入位置，PVE 工具移入管理。
+旧 overview/social/travel/city/play ID 仅保留兼容映射。
+`SCREEN` 新增 trail/root/back，页签可带 count；`app:<id>` 仅能从服务端当前页公布的入口打开，`nav.back` 统一回退。
+全局入口重置当前栈；嵌套进入维护最多 32 层，回退恢复分页，重新进入栈内路由会收起中间层。
+旧 schema 2 布局首次加载自动备份，保留 theme/motion/window，替换旧分类模板。
+业务管理器、数据存储与权限不变；历史导航与旧的临时 GUI 上下文需要测试服联机验证。

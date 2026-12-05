@@ -39,7 +39,7 @@ public class ECOSTerminalGUI {
                 player.sendMessage(ColorUtil.colorize("&8[ECOS] &c终端未就绪"));
                 return;
             }
-            hub.open(player);
+            hub.launch(player);
         } catch (Throwable t) {
             plugin.getLogger().warning("打开终端失败: " + t);
             player.sendMessage(ColorUtil.colorize("&8[ECOS] &c终端打开失败，看后台日志"));
