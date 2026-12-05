@@ -41,11 +41,11 @@ public class InsuranceGUI {
                 : (death.covered() ? " &a最近死亡: " + death.label() : " &7最近死亡: &8" + death.label());
         inv.setItem(SLOT_INFO, ECOSTerminalGUI.item(Material.BOOK,
                 "&b背包清空险 &a免费",
-                List.of(" &7异常清包可申请理赔",
+                List.of(" &7保障范围内死亡可申请理赔",
                         " &7保障: 公开领地内 / 车站内死亡",
-                        " &7范围内死亡会立刻备份背包",
+                        " &7符合条件的死亡掉落将保留至领取",
                         " &7保留最近 &f" + plugin.getInsuranceManager().historySize() + " &7次备份",
-                        " &7通过后恢复物品 + 赔偿 &e" + (int) plugin.getInsuranceManager().compensation(),
+                        " &7恢复物品及赔付 &e" + (int) plugin.getInsuranceManager().compensation(),
                         "",
                         coverLine,
                         bak == null ? " &8当前无备份"
@@ -59,7 +59,7 @@ public class InsuranceGUI {
 
         inv.setItem(SLOT_CLAIM, ECOSTerminalGUI.item(Material.TOTEM_OF_UNDYING,
                 "&e申请理赔",
-                List.of("&7提交后管理员可浏览备份并选择恢复")));
+                List.of("&7"+plugin.getInsuranceManager().claimStatus(player.getUniqueId()))));
 
         List<String> ids = new ArrayList<>();
         if (player.hasPermission("es2uni.admin")) {

@@ -77,6 +77,8 @@ public class MusicSearchResultGUI {
         EcosHolder.open(player, inv);
     }
 
+    public void cache(Player player,List<AllMusicHook.SongEntry> songs) { cache.put(player.getUniqueId(),List.copyOf(songs)); }
+
     public List<AllMusicHook.SongEntry> cached(Player player) {
         List<AllMusicHook.SongEntry> list = cache.get(player.getUniqueId());
         return list == null ? List.of() : list;

@@ -6,7 +6,7 @@
 
     <groupId>com.etherstories</groupId>
     <artifactId>ES2UniPlugin</artifactId>
-    <version>1.20.90-ecos-preview</version>
+    <version>1.20.91</version>
     <packaging>jar</packaging>
 
     <name>ES2UniPlugin</name>

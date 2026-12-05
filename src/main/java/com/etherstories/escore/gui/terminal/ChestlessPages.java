@@ -1049,7 +1049,7 @@ final class ChestlessPages {
         });
         hub.registerAction("ins.claim", (p, s, raw) -> {
             String err = plugin.getInsuranceManager().requestClaim(p);
-            p.sendMessage(ColorUtil.colorize(err == null ? "&8[保险] &a已提交理赔" : "&8[保险] &c" + err));
+            p.sendMessage(ColorUtil.colorize(err == null ? "&8[保险] &a理赔完成" : "&8[保险] &c" + err));
             hub.refresh(p);
         });
         hub.registerAction("ins.open", (p, s, raw) -> {
@@ -1746,8 +1746,8 @@ final class ChestlessPages {
     private static List<TerminalButton> music(ES2UniPlugin plugin, Player p) {
         List<TerminalButton> out = new ArrayList<>();
         out.add(back());
-        out.add(TerminalButton.of("music.search", EcosStyle.BOOK_COBALT + "搜歌", "聊天输入歌名"));
-        out.add(TerminalButton.of("music.id", EcosStyle.BOOK_JIQING + "ID 点歌", "聊天输入歌曲 ID"));
+        out.add(TerminalButton.of("music.search", EcosStyle.BOOK_COBALT + "搜索歌曲"));
+        out.add(TerminalButton.of("music.id", EcosStyle.BOOK_JIQING + "ID 点歌"));
         out.add(TerminalButton.of("music.stop", EcosStyle.BOOK_ORANGE + "停止"));
         out.add(TerminalButton.of("music.vote", EcosStyle.BOOK_ORANGE + "投票切歌"));
         out.add(TerminalButton.of("music.queue", EcosStyle.BOOK_MUTED + "队列"));
@@ -1995,7 +1995,7 @@ final class ChestlessPages {
                 cover + " · 历史 " + hist.size() + " 份"));
         out.add(TerminalButton.of("ins.bak", EcosStyle.BOOK_JIQING + "立即备份", "写入当前背包"));
         out.add(TerminalButton.of("ins.claim", EcosStyle.BOOK_ORANGE + "申请理赔",
-                "通过后恢复 + " + (int) im.compensation()));
+                im.claimStatus(p.getUniqueId())));
         if (p.hasPermission("es2uni.admin")) {
             var pending = im.pendingClaims();
             if (pending.isEmpty())
@@ -2603,7 +2603,7 @@ final class ChestlessPages {
     private static List<TerminalButton> musicSearch(ES2UniPlugin plugin, Player p) {
         List<TerminalButton> out = new ArrayList<>();
         out.add(back());
-        out.add(TerminalButton.of("ms.retry", EcosStyle.BOOK_JIQING + "再搜", "聊天输入歌名"));
+        out.add(TerminalButton.of("ms.retry", EcosStyle.BOOK_JIQING + "重新搜索"));
         var hook = plugin.getAllMusicHook();
         if (hook.canPrev(p))
             out.add(TerminalButton.of("ms.prev", EcosStyle.BOOK_MUTED + "上一页"));
@@ -2617,7 +2617,7 @@ final class ChestlessPages {
             if (i >= 12) break;
             out.add(TerminalButton.of("ms.play",
                     EcosStyle.BOOK_COBALT + "▸ " + song.name(),
-                    song.author() + "  " + song.id(), String.valueOf(i)));
+                    song.author() + (song.album()==null||song.album().isBlank()?"":" / "+song.album()), String.valueOf(i)));
             i++;
         }
         return out;

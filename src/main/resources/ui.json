@@ -154,7 +154,8 @@
       "friends",
       "playtime",
       "checkin",
-      "ping"
+      "ping",
+      "mcmmo"
     ]
   },
   "musicRevision": 1,
@@ -171,5 +172,6 @@
       "noLyric": "暂无歌词"
     },
     "cdnFallback": true
-  }
+  },
+  "releaseRevision": 1
 }

@@ -55,6 +55,7 @@ municipal:
     auto-backup-minutes: 10
     history-size: 5
     compensation: 10000
+    claim-cooldown-minutes: 1440
     cover-territory: true
     cover-transit: true
 

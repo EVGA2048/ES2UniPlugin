@@ -153,8 +153,8 @@ public class VaultHook {
 
     public String deposit(Player player, double amount) {
         if (!isEnabled()) return "经济系统不可用";
-        economy.depositPlayer(player, amount);
-        return null;
+        var result=economy.depositPlayer(player, amount);
+        return result!=null && result.transactionSuccess()?null:"货币赔付失败";
     }
 
     public String deposit(org.bukkit.OfflinePlayer player, double amount) {

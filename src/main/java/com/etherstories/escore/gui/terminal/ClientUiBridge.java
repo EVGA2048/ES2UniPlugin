@@ -45,6 +45,9 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     private final Set<UUID> failedPlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, long[]> actionWindow = new ConcurrentHashMap<>();
 
+    private final Set<UUID> searchPlayers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> searches = ConcurrentHashMap.newKeySet();
+    private final Map<UUID,Long> searchTimes=new ConcurrentHashMap<>();
     private final Set<UUID> musicPlayers = ConcurrentHashMap.newKeySet();
     private org.bukkit.scheduler.BukkitTask musicTask;
     private final Set<UUID> workspacePlayers = ConcurrentHashMap.newKeySet();
@@ -82,7 +85,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         try { Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, CHANNEL, this); } catch (Throwable ignored) {}
         try { Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, CHANNEL); } catch (Throwable ignored) {}
         if (musicTask != null) musicTask.cancel();
-        musicTask = null; musicPlayers.clear();
+        musicTask = null; musicPlayers.clear(); searchPlayers.clear(); searches.clear(); searchTimes.clear();
         if (hudTask != null) hudTask.cancel();
         hudTask = null;
         workspacePlayers.clear(); hudPlayers.clear(); hudStates.clear();
@@ -187,6 +190,8 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             return;
         }
         modPlayers.add(player.getUniqueId());
+        if ("true".equals(str(msg,"menuSearch"))) searchPlayers.add(player.getUniqueId());
+        else searchPlayers.remove(player.getUniqueId());
         if (msg.has("music") && msg.get("music").isJsonPrimitive() && msg.get("music").getAsBoolean())
             musicPlayers.add(player.getUniqueId());
         else musicPlayers.remove(player.getUniqueId());
@@ -332,10 +337,77 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         TerminalHub hub = plugin.getTerminalHub();
         if (hub == null || hub.session(player) == null) return;
         try {
+            if(searchPlayers.contains(player.getUniqueId()) && handleMusicAction(player,hub,action,raw))return;
             hub.click(player, action, raw);
         } catch (Throwable t) {
             plugin.getLogger().warning("客户端 UI 动作失败 " + player.getName() + " / " + action + ": " + t);
         }
+    }
+
+    private void searchStatus(Player p,String message,boolean busy) {
+        JsonObject o=new JsonObject();
+        o.addProperty("t","SEARCH_STATUS");o.addProperty("message",message);o.addProperty("busy",busy);
+        send(p,o);
+    }
+    private boolean handleMusicAction(Player p,TerminalHub hub,String action,String raw) {
+        TerminalSession session=hub.session(p);
+        String page=session.pageId();
+        boolean searchPage="music-search".equals(page);
+        if(!searchPage&&!"music".equals(page))return false;
+        UUID id=p.getUniqueId();
+        var hook=plugin.getAllMusicHook();
+        if("music.search".equals(action)||"ms.retry".equals(action)){
+            String query=raw.trim();
+            if(query.isBlank()||query.length()>100)return true;
+            if(!hook.ensureHooked(plugin.getLogger())){searchStatus(p,"AllMusic 未连接",false);return true;}
+            long now=System.currentTimeMillis();
+            if(searches.contains(id)||now-searchTimes.getOrDefault(id,0L)<1500){return true;}
+            searchTimes.put(id,now); searches.add(id);
+            searchStatus(p,"搜索中",true);
+            String name=p.getName();
+            Bukkit.getScheduler().runTaskAsynchronously(plugin,()->{
+                var result=hook.searchByName(name,query);
+                Bukkit.getScheduler().runTask(plugin,()->{
+                    searches.remove(id);
+                    if(!p.isOnline()||!useClientUi(p)||hub.session(p)!=session||!page.equals(session.pageId()))return;
+                    if(result==null){searchStatus(p,"搜索失败",false);return;}
+                    plugin.getMusicSearchResultGUI().cache(p,result.songs());
+                    session.put("music-query",query);
+                    searchStatus(p,"",false);
+                    hub.open(p,"music-search");
+                });
+            });
+            return true;
+        }
+        if(searchPage&&("ms.prev".equals(action)||"ms.next".equals(action))){
+            if(searches.contains(id))return true;
+            var result=hook.flipSearch(p.getName(),"ms.next".equals(action));
+            if(result!=null){plugin.getMusicSearchResultGUI().cache(p,result.songs());hub.refresh(p);}
+            return true;
+        }
+        if(searchPage&&"ms.play".equals(action)){
+            if(searches.contains(id))return true;
+            int index;
+            try{index=Integer.parseInt(raw);}catch(NumberFormatException ex){return true;}
+            var songs=plugin.getMusicSearchResultGUI().cached(p);
+            if(index<0||index>=songs.size())return true;
+            var song=songs.get(index);
+            // Submit the displayed song ID, rather than a mutable search index.
+            if(song.id()==null||!song.id().matches("[A-Za-z0-9_-]{1,100}")){
+                searchStatus(p,"歌曲 ID 无效",false);return true;
+            }
+            hook.addById(plugin,p,song.id());
+            searchStatus(p,"",false);
+            return true;
+        }
+        if("music".equals(page)&&"music.id".equals(action)&&!raw.isBlank()){
+            if(raw.length()<=100&&raw.matches("[A-Za-z0-9_-]+")){
+                hook.addById(plugin,p,raw);
+                searchStatus(p,"",false);
+            }else searchStatus(p,"歌曲 ID 无效",false);
+            return true;
+        }
+        return false;
     }
 
     private boolean allowAction(Player player) {
@@ -375,6 +447,11 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         o.addProperty("t", "SCREEN");
         o.addProperty("page", session == null || session.pageId() == null ? "" : session.pageId());
         o.addProperty("title", page == null ? "ECOS" : plain(page.label()));
+        if(searchPlayers.contains(player.getUniqueId()) && session!=null &&
+                List.of("music","music-search").contains(session.pageId())){
+            o.addProperty("menuSearch",true);
+            o.addProperty("query",java.util.Objects.toString(session.get("music-query"),""));
+        }
 
         List<String> header = page == null ? List.of() : page.header(player, session);
         List<String> text = new ArrayList<>();
@@ -460,6 +537,8 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         field(fields,"playtime","游戏时长",plugin.getPlaytimeManager().getFormatted(player));
         field(fields,"checkin","今日签到",plugin.getCheckInManager().hasCheckedInToday(id) ? "已签到" : "未签到");
         field(fields,"ping","延迟",player.getPing() + " ms");
+        Integer power=com.etherstories.escore.hooks.McMmoHook.powerLevel(player);
+        if(power!=null)field(fields,"mcmmo","mcMMO 总等级",Integer.toString(power));
         result.add("fields",fields);
         return result;
     }
@@ -635,6 +714,19 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                     }
                 }
             }
+            if(schema==2&&!next.has("releaseRevision")){
+                JsonObject workspace=next.getAsJsonObject("workspace");
+                if(workspace!=null && workspace.has("fields")){
+                    JsonArray fields=workspace.getAsJsonArray("fields");
+                    boolean present=false;
+                    for(var field:fields)if("mcmmo".equals(field.getAsString()))present=true;
+                    if(!present)fields.add("mcmmo");
+                }
+                next.addProperty("releaseRevision",1);
+                nextBytes=GSON.toJson(next).getBytes(StandardCharsets.UTF_8);
+                Files.copy(file.toPath(),new File(plugin.getDataFolder(),"ui.release0."+System.currentTimeMillis()+".json.bak").toPath());
+                Files.write(file.toPath(),nextBytes);
+            }
             if (schema != 2 || nextBytes.length > MAX_DEFINITION)
                 throw new IllegalArgumentException("unsupported UI schema or size: " + schema);
             definitionBytes = nextBytes;
@@ -691,7 +783,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
-        musicPlayers.remove(id);
+        musicPlayers.remove(id); searchPlayers.remove(id); searchTimes.remove(id);
         workspacePlayers.remove(id);
         hudPlayers.remove(id);
         hudStates.remove(id);
