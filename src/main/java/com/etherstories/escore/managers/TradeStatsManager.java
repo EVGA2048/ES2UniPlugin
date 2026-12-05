@@ -29,6 +29,7 @@ public class TradeStatsManager {
     private String day = LocalDate.now().format(DAY);
     private double payVolume;
     private double qsVolume;
+    private double qsTax;
     private double transitVolume;
     private double taxCollected;
     private final Map<UUID, Double> playerVolume = new HashMap<>();
@@ -76,6 +77,7 @@ public class TradeStatsManager {
             day = today;
             payVolume = 0;
             qsVolume = 0;
+            qsTax=0;
             taxCollected = 0;
             transitVolume = 0;
             playerVolume.clear();
@@ -114,7 +116,9 @@ public class TradeStatsManager {
     public void recordQuickShop(Player buyer, double total, double tax) {
         if (total <= 0) return;
         ensureDay();
+        if(!Double.isFinite(total)||!Double.isFinite(tax))return;
         qsVolume += total;
+        qsTax += Math.max(0,tax);
         taxCollected += Math.max(0, tax);
         if (buyer != null) bump(buyer, total);
         saveLazy();
@@ -143,6 +147,7 @@ public class TradeStatsManager {
 
     public double getPayVolume() { ensureDay(); return payVolume; }
     public double getQsVolume() { ensureDay(); return qsVolume; }
+    public double getQsTax(){ensureDay();return qsTax;}
     public double getTaxCollected() { ensureDay(); return taxCollected; }
 
     public record VolumeEntry(UUID uuid, String name, double volume) {}
@@ -190,7 +195,7 @@ public class TradeStatsManager {
                 "&7今日交易总量 &f" + fmt
                         + " &8(转账 " + fmtNum(payVolume) + " / 商店 " + fmtNum(qsVolume)
                         + " / 交通 " + fmtNum(transitVolume) + ")"));
-        Bukkit.broadcastMessage(ColorUtil.colorize("&7今日税收合计 &e" + taxFmt));
+        Bukkit.broadcastMessage(ColorUtil.colorize("&7今日税收合计 &e" + taxFmt + " &8(商店 " + fmtNum(qsTax) + ")"));
         Bukkit.broadcastMessage(ColorUtil.colorize("&7交易量最高 &f" + topName + " &8→ &f" + topFmt));
         Bukkit.broadcastMessage(ColorUtil.colorize("&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬"));
     }
@@ -222,6 +227,7 @@ public class TradeStatsManager {
         qsVolume = cfg.getDouble("qs-volume", 0);
         transitVolume = cfg.getDouble("transit-volume", 0);
         taxCollected = cfg.getDouble("tax-collected", 0);
+        qsTax=cfg.getDouble("qs-tax",0);
         if (cfg.isConfigurationSection("players")) {
             for (String k : cfg.getConfigurationSection("players").getKeys(false)) {
                 try {
@@ -244,6 +250,7 @@ public class TradeStatsManager {
         cfg.set("qs-volume", qsVolume);
         cfg.set("transit-volume", transitVolume);
         cfg.set("tax-collected", taxCollected);
+        cfg.set("qs-tax",qsTax);
         for (Map.Entry<UUID, Double> e : playerVolume.entrySet()) {
             cfg.set("players." + e.getKey() + ".volume", e.getValue());
             cfg.set("players." + e.getKey() + ".name", nameCache.get(e.getKey()));

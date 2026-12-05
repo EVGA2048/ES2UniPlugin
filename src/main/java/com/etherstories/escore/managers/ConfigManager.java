@@ -291,7 +291,7 @@ public class ConfigManager {
     }
 
     public String getFirstJoinMessage() {
-        return plugin.getConfig().getString("messages.first-join", "&b&l欢迎来到 EtherStories！");
+        return plugin.getConfig().getString("messages.first-join", "&b&l欢迎来到 EtherStories！").replaceAll("(?m)^[ \t]*&7Create 机械动力生存建筑服。[ \t]*\r?\n?","").replace("Create 机械动力生存建筑服。","");
     }
 
     public String getWelcomeBackMessage() {

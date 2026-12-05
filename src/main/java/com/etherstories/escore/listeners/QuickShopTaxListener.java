@@ -39,12 +39,13 @@ public class QuickShopTaxListener implements Listener {
         enhancedTaxHooked = register(
                 "com.ghostchu.quickshop.api.event.economy.ShopEnhancedTaxEvent", this::onEnhancedTax);
         any |= enhancedTaxHooked;
-        any |= register("com.ghostchu.quickshop.api.event.economy.ShopPurchaseEvent", this::onPurchase);
-        any |= register("com.ghostchu.quickshop.api.event.ShopPurchaseEvent", this::onPurchase);
-        any |= register("org.maxgamer.quickshop.event.ShopPurchaseEvent", this::onPurchase);
-        any |= register("com.ghostchu.quickshop.api.event.economy.ShopSuccessPurchaseEvent", this::onSuccess);
-        any |= register("com.ghostchu.quickshop.api.event.ShopSuccessPurchaseEvent", this::onSuccess);
-        any |= register("org.maxgamer.quickshop.event.ShopSuccessPurchaseEvent", this::onSuccess);
+        boolean purchase = register("com.ghostchu.quickshop.api.event.economy.ShopPurchaseEvent", this::onPurchase)
+                || register("com.ghostchu.quickshop.api.event.ShopPurchaseEvent", this::onPurchase)
+                || register("org.maxgamer.quickshop.event.ShopPurchaseEvent", this::onPurchase);
+        boolean success = register("com.ghostchu.quickshop.api.event.economy.ShopSuccessPurchaseEvent", this::onSuccess)
+                || register("com.ghostchu.quickshop.api.event.ShopSuccessPurchaseEvent", this::onSuccess)
+                || register("org.maxgamer.quickshop.event.ShopSuccessPurchaseEvent", this::onSuccess);
+        any |= purchase || success;
 
         // ChestShop（若装了）
         any |= register("com.Acrobot.ChestShop.Events.PreTransactionEvent", this::onChestShopPre);
@@ -65,7 +66,7 @@ public class QuickShopTaxListener implements Listener {
         try {
             Class<? extends Event> clz = (Class<? extends Event>) Class.forName(className);
             Bukkit.getPluginManager().registerEvent(
-                    clz, this, EventPriority.NORMAL, exec, plugin, false);
+                    clz, this, className.contains("SuccessPurchase")||className.endsWith(".TransactionEvent")?EventPriority.MONITOR:EventPriority.NORMAL, exec, plugin, true);
             plugin.getLogger().info("  挂钩: " + className);
             return true;
         } catch (ClassNotFoundException ignored) {
@@ -162,6 +163,8 @@ public class QuickShopTaxListener implements Listener {
                 }
             }
 
+            double nativeTax=0;
+            try{nativeTax=Math.max(0,readDouble(event,"getTax"));}catch(ReflectiveOperationException ignored){}
             double es2Tax = 0;
             if (buyer != null) {
                 Pending p = pending.remove(buyer.getUniqueId());
@@ -176,22 +179,19 @@ public class QuickShopTaxListener implements Listener {
                             String err = plugin.getTaxManager().collectTax(ownerP, es2Tax);
                             if (err != null) {
                                 plugin.getLogger().warning("商店税入账失败: " + err);
+                                es2Tax=0;
                             }
                         } else if (es2Tax > 0) {
-                            withdrawOfflineOwner(owner, es2Tax);
+                            if(!withdrawOfflineOwner(owner, es2Tax))es2Tax=0;
                         }
                     } catch (Throwable t) {
                         plugin.getLogger().warning("商店税抽走失败: " + t.getMessage());
+                        es2Tax=0;
                     }
+                    total=p.base;
                 } else if (enhancedTaxHooked && plugin.getTaxManager().isQuickShopTaxEnabled() && total > 0) {
-                    // EnhancedTax：税由 QS 扣，这里只记 ES2 税率对应金额
-                    es2Tax = plugin.getTaxManager().calcTax(total, plugin.getTaxManager().getQuickShopTaxRate());
-                    if (es2Tax > 0 && buyer != null) {
-                        buyer.sendMessage(ColorUtil.colorize(
-                                "&8[ECOS] &7商店税约 &f" + plugin.getVaultHook().format(es2Tax)
-                                        + " &8(" + plugin.getTaxManager().formatRate(
-                                        plugin.getTaxManager().getQuickShopTaxRate()) + ")"));
-                    }
+                    // Native QuickShop taxes, including the configured surcharge, are already in getTax().
+                    es2Tax=0;
                 } else if (!enhancedTaxHooked && plugin.getTaxManager().isQuickShopTaxEnabled() && total > 0) {
                     // 最后手段：成交后向买家补扣
                     es2Tax = plugin.getTaxManager().calcTax(total, plugin.getTaxManager().getQuickShopTaxRate());
@@ -208,7 +208,7 @@ public class QuickShopTaxListener implements Listener {
                 }
             }
 
-            plugin.getTradeStatsManager().recordQuickShop(buyer, total, es2Tax);
+            plugin.getTradeStatsManager().recordQuickShop(buyer, total, nativeTax+es2Tax);
         } catch (Throwable t) {
             plugin.getLogger().warning("ShopSuccess 统计失败: " + t.getMessage());
         }
@@ -283,19 +283,19 @@ public class QuickShopTaxListener implements Listener {
         }
     }
 
-    private void withdrawOfflineOwner(Object owner, double tax) {
+    private boolean withdrawOfflineOwner(Object owner, double tax) {
         try {
             UUID uuid = null;
-            for (String m : new String[]{"getUniqueId", "getUuid", "getUUID"}) {
+            for (String m : new String[]{"getUniqueId", "getUuid", "getUUID", "getUuidOrNull", "getUniqueIdOrNull"}) {
                 try {
                     Object id = owner.getClass().getMethod(m).invoke(owner);
                     if (id instanceof UUID u) { uuid = u; break; }
                 } catch (NoSuchMethodException ignored) {
                 }
             }
-            if (uuid == null) return;
+            if (uuid == null) return false;
             var eco = Bukkit.getServicesManager().getRegistration(net.milkbowl.vault.economy.Economy.class);
-            if (eco == null) return;
+            if (eco == null) return false;
             var offline = Bukkit.getOfflinePlayer(uuid);
             var w = eco.getProvider().withdrawPlayer(offline, tax);
             if (w != null && w.transactionSuccess()) {
@@ -303,9 +303,11 @@ public class QuickShopTaxListener implements Listener {
                 if (sink != null && !sink.isBlank()) {
                     eco.getProvider().depositPlayer(Bukkit.getOfflinePlayer(sink), tax);
                 }
+                return true;
             }
         } catch (Throwable ignored) {
         }
+        return false;
     }
 
     private static boolean invokeSetTotal(Event event, double value) {
@@ -341,7 +343,7 @@ public class QuickShopTaxListener implements Listener {
     private Player resolveQUser(Object purchaser) {
         if (purchaser == null) return null;
         if (purchaser instanceof Player p) return p;
-        for (String m : new String[]{"getUniqueId", "getUuid", "getUUID"}) {
+        for (String m : new String[]{"getUniqueId", "getUuid", "getUUID", "getUuidOrNull", "getUniqueIdOrNull"}) {
             try {
                 Object id = purchaser.getClass().getMethod(m).invoke(purchaser);
                 if (id instanceof UUID uuid) return Bukkit.getPlayer(uuid);

@@ -189,7 +189,7 @@ tab:
 messages:
   join: "\n &a{player} &7进入了服务器 &8✦\n"
   quit: "\n &b[ES2] &c{player} &7离开了服务器\n"
-  first-join: "\n &b&l欢迎来到 &f&lEtherStories &b&l！\n &7Create 机械动力生存建筑服。\n &8输入 &f/ecos menu &8打开 ECOS 终端\n"
+  first-join: "\n &b&l欢迎来到 &f&lEtherStories &b&l！\n &8输入 &f/ecos menu &8打开 ECOS 终端\n"
   welcome-back: "&6&l欢迎回家，&f{player}&6！"
 
 # ── 定期广播 ──────────────────────────────────────────────────

@@ -177,6 +177,11 @@ public class InsuranceManager {
     }
 
     /** 最新一次（兼容旧 GUI） */
+    public boolean hasRecoveryPreview(UUID uuid){return recoveryBackups.containsKey(uuid)&&!recoveryClosed;}
+    public Backup recoveryPreview(UUID uuid){
+        Backup pinned=recoveryBackups.get(uuid);
+        return pinned!=null&&!recoveryClosed?pinned:getBackup(uuid);
+    }
     public Backup getBackup(UUID uuid) {
         List<Backup> list = histories.get(uuid);
         if (list == null || list.isEmpty()) return null;

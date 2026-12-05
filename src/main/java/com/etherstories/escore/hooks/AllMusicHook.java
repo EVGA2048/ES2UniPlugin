@@ -89,6 +89,14 @@ public class AllMusicHook {
                 player.performCommand("music search " + query.trim()));
     }
 
+    public boolean hasSearchApi(){
+        if(!available)return false;
+        try{
+            Class<?> all=Class.forName("com.coloryr.allmusic.server.core.AllMusic");
+            Object apis=all.getField("MUSIC_APIS").get(null);
+            return apis instanceof Map<?,?> m&&!m.isEmpty();
+        }catch(ReflectiveOperationException|LinkageError ex){return false;}
+    }
     /**
      * 网页用：直接打 AllMusic API，结果写入 MusicSearch（按玩家名），一页 10 条。
      * AllMusic 未挂钩返回 null。

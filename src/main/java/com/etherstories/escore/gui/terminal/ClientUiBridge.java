@@ -45,6 +45,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     private final Set<UUID> failedPlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, long[]> actionWindow = new ConcurrentHashMap<>();
 
+    private final Set<UUID> workspaceUiPlayers=ConcurrentHashMap.newKeySet();
     private final Set<UUID> districtEditors=ConcurrentHashMap.newKeySet();
     private final Set<UUID> adminToastPlayers=ConcurrentHashMap.newKeySet();
     private final Set<UUID> searchPlayers = ConcurrentHashMap.newKeySet();
@@ -87,7 +88,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         try { Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, CHANNEL, this); } catch (Throwable ignored) {}
         try { Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, CHANNEL); } catch (Throwable ignored) {}
         if (musicTask != null) musicTask.cancel();
-        musicTask = null; musicPlayers.clear(); searchPlayers.clear(); adminToastPlayers.clear(); districtEditors.clear(); searches.clear(); searchTimes.clear();
+        musicTask = null; musicPlayers.clear(); searchPlayers.clear(); adminToastPlayers.clear(); districtEditors.clear();workspaceUiPlayers.clear(); searches.clear(); searchTimes.clear();
         if (hudTask != null) hudTask.cancel();
         hudTask = null;
         workspacePlayers.clear(); hudPlayers.clear(); hudStates.clear();
@@ -192,6 +193,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             return;
         }
         modPlayers.add(player.getUniqueId());
+        if("true".equals(str(msg,"workspaceUi")))workspaceUiPlayers.add(player.getUniqueId());else workspaceUiPlayers.remove(player.getUniqueId());
         if("true".equals(str(msg,"districtEditor")))districtEditors.add(player.getUniqueId());else districtEditors.remove(player.getUniqueId());
         if("true".equals(str(msg,"adminToast")))adminToastPlayers.add(player.getUniqueId());else adminToastPlayers.remove(player.getUniqueId());
         if ("true".equals(str(msg,"menuSearch"))) searchPlayers.add(player.getUniqueId());
@@ -303,7 +305,16 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         return send(recipient,o);
     }
 
+    private int tickerTick;
     private void pollHud() {
+        if(++tickerTick>=5){
+            tickerTick=0;
+            for(UUID id:workspaceUiPlayers){
+                Player p=Bukkit.getPlayer(id);
+                if(p==null||!useClientUi(p)||plugin.getTerminalHub().session(p)==null)continue;
+                JsonObject packet=new JsonObject();packet.addProperty("t","TICKER");packet.add("ticker",ticker(p));send(p,packet);
+            }
+        }
         for (UUID id : hudPlayers) {
             Player p = Bukkit.getPlayer(id);
             if (p != null && p.isOnline()) updateHud(p,false);
@@ -378,6 +389,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             hub.click(player, action, raw);
         } catch (Throwable t) {
             plugin.getLogger().warning("客户端 UI 动作失败 " + player.getName() + " / " + action + ": " + t);
+            if(action.startsWith("music.")||action.startsWith("ms."))searchStatus(player,"音乐请求失败",false);
         }
     }
 
@@ -397,18 +409,27 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             String query=raw.trim();
             if(query.isBlank()||query.length()>100)return true;
             if(!hook.ensureHooked(plugin.getLogger())){searchStatus(p,"AllMusic 未连接",false);return true;}
+            if(!hook.hasSearchApi()){searchStatus(p,"音乐服务未配置",false);return true;}
             long now=System.currentTimeMillis();
-            if(searches.contains(id)||now-searchTimes.getOrDefault(id,0L)<1500){return true;}
+            if(searches.contains(id)){searchStatus(p,"上一请求仍在处理",false);return true;}
+            if(now-searchTimes.getOrDefault(id,0L)<1500){searchStatus(p,"请求过于频繁",false);return true;}
             searchTimes.put(id,now); searches.add(id);
             searchStatus(p,"搜索中",true);
+            long requestTime=now;
+            Bukkit.getScheduler().runTaskLater(plugin,()->{
+                if(searches.contains(id)&&searchTimes.getOrDefault(id,0L)==requestTime&&hub.session(p)==session&&page.equals(session.pageId()))
+                    searchStatus(p,"音乐服务响应超时",false);
+            },300L);
             String name=p.getName();
             Bukkit.getScheduler().runTaskAsynchronously(plugin,()->{
-                var result=hook.searchByName(name,query);
+                com.etherstories.escore.hooks.AllMusicHook.SearchPack result;
+                try{result=hook.searchByName(name,query);}catch(Throwable ex){result=null;}
+                final var response=result;
                 Bukkit.getScheduler().runTask(plugin,()->{
                     searches.remove(id);
                     if(!p.isOnline()||!useClientUi(p)||hub.session(p)!=session||!page.equals(session.pageId()))return;
-                    if(result==null){searchStatus(p,"搜索失败",false);return;}
-                    plugin.getMusicSearchResultGUI().cache(p,result.songs());
+                    if(response==null){searchStatus(p,"音乐服务暂不可用",false);return;}
+                    plugin.getMusicSearchResultGUI().cache(p,response.songs());
                     session.put("music-query",query);
                     searchStatus(p,"",false);
                     hub.open(p,"music-search");
@@ -418,8 +439,18 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         }
         if(searchPage&&("ms.prev".equals(action)||"ms.next".equals(action))){
             if(searches.contains(id))return true;
-            var result=hook.flipSearch(p.getName(),"ms.next".equals(action));
-            if(result!=null){plugin.getMusicSearchResultGUI().cache(p,result.songs());hub.refresh(p);}
+            searches.add(id);
+            String name=p.getName();
+            searchStatus(p,"搜索中",true);
+            Bukkit.getScheduler().runTaskAsynchronously(plugin,()->{
+                var result=hook.flipSearch(name,"ms.next".equals(action));
+                Bukkit.getScheduler().runTask(plugin,()->{
+                    searches.remove(id);
+                    if(!p.isOnline()||!useClientUi(p)||hub.session(p)!=session||!page.equals(session.pageId()))return;
+                    searchStatus(p,result==null?"音乐服务暂不可用":"",false);
+                    if(result!=null){plugin.getMusicSearchResultGUI().cache(p,result.songs());hub.refresh(p);}
+                });
+            });
             return true;
         }
         if(searchPage&&"ms.play".equals(action)){
@@ -484,6 +515,13 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         o.addProperty("t", "SCREEN");
         o.addProperty("page", session == null || session.pageId() == null ? "" : session.pageId());
         o.addProperty("title", page == null ? "ECOS" : plain(page.label()));
+        o.add("ticker",ticker(player));
+        if(workspaceUiPlayers.contains(player.getUniqueId())&&session!=null&&"insurance".equals(session.pageId()))o.add("backup",backupPreview(player));
+        if(workspaceUiPlayers.contains(player.getUniqueId())&&session!=null&&"checkin".equals(session.pageId()))o.add("calendar",calendar(player,session));
+        if(session!=null&&"aura".equals(session.pageId())){
+            var equipped=plugin.getAuraManager().getEquipped(player.getUniqueId());
+            o.addProperty("equippedAura",equipped==null?"":equipped.name());
+        }
         if(session!=null&&"admin-region".equals(session.pageId())&&pHasDistrictEditor(player))o.add("district",districtDraft(player));
         if(searchPlayers.contains(player.getUniqueId()) && session!=null &&
                 List.of("music","music-search").contains(session.pageId())){
@@ -547,6 +585,10 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                 b.addProperty("hint", plain(button.hover()));
                 b.addProperty("action", button.id());
                 b.addProperty("raw", button.raw() == null ? "" : button.raw());
+                if("sel.go".equals(button.id())){
+                    Player target=Bukkit.getPlayerExact(button.raw());
+                    if(target!=null&&player.canSee(target))b.addProperty("avatar",target.getUniqueId().toString());
+                }
                 buttons.add(b);
             }
         }
@@ -554,6 +596,52 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         return o;
     }
 
+    private JsonArray ticker(Player p){
+        JsonArray rows=new JsonArray();
+        var stats=plugin.getTradeStatsManager();
+        rows.add("在线 "+Bukkit.getOnlinePlayers().size()+" 人");
+        rows.add("今日交易额 "+plugin.getVaultHook().format(stats.getTotalVolume()));
+        rows.add("商店交易额 "+plugin.getVaultHook().format(stats.getQsVolume()));
+        rows.add("今日税收 "+plugin.getVaultHook().format(stats.getTaxCollected()));
+        rows.add("商店税收 "+plugin.getVaultHook().format(stats.getQsTax()));
+        rows.add("未读邮件 "+plugin.getMailManager().unreadCount(p.getUniqueId()));
+        return rows;
+    }
+    private JsonObject calendar(Player p,TerminalSession s){
+        var today=com.etherstories.escore.managers.CheckInManager.today();
+        java.time.YearMonth ym=java.time.YearMonth.from(today);
+        try{ym=java.time.YearMonth.parse(s.get("ck-ym"));}catch(RuntimeException ignored){}
+        var cm=plugin.getCheckInManager();var result=new JsonObject();
+        result.addProperty("month",ym.toString());result.addProperty("start",ym.atDay(1).getDayOfWeek().getValue()-1);
+        result.addProperty("days",ym.lengthOfMonth());result.addProperty("today",today.toString());
+        result.addProperty("streak",cm.getStreak(p.getUniqueId()));result.addProperty("tickets",cm.getMakeupTickets(p.getUniqueId()));
+        JsonArray checked=new JsonArray();for(int d:cm.getCheckedDaysInMonth(p.getUniqueId(),ym))checked.add(d);
+        result.add("checked",checked);return result;
+    }
+    private JsonObject backupPreview(Player p){
+        var manager=plugin.getInsuranceManager();var b=manager.recoveryPreview(p.getUniqueId());
+        JsonObject o=new JsonObject();
+        if(b==null)return o;
+        o.addProperty("time",b.timeLabel());o.addProperty("count",b.itemCount());o.addProperty("status",manager.claimStatus(p.getUniqueId()));
+        o.addProperty("pinned",manager.hasRecoveryPreview(p.getUniqueId()));
+        o.add("storage",itemPreview(b.contents,36));o.add("armor",itemPreview(b.armor,4));
+        o.add("offhand",itemPreview(new org.bukkit.inventory.ItemStack[]{b.offhand},1));
+        return o;
+    }
+    private JsonArray itemPreview(org.bukkit.inventory.ItemStack[] items,int size){
+        JsonArray arr=new JsonArray();
+        for(int i=0;i<size;i++){
+            JsonObject o=new JsonObject();
+            var item=items!=null&&i<items.length?items[i]:null;
+            if(item!=null&&!item.getType().isAir()){
+                o.addProperty("id",item.getType().getKey().toString());o.addProperty("count",item.getAmount());
+                String label=item.hasItemMeta()&&item.getItemMeta().hasDisplayName()?plain(item.getItemMeta().getDisplayName()):item.getType().name();
+                o.addProperty("name",label.length()>100?label.substring(0,100):label);
+            }
+            arr.add(o);
+        }
+        return arr;
+    }
     private JsonObject profile(Player player) {
         UUID id = player.getUniqueId();
         JsonObject result = new JsonObject();
@@ -794,6 +882,20 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                 Files.copy(file.toPath(),new File(plugin.getDataFolder(),"ui.district0."+System.currentTimeMillis()+".json.bak").toPath());
                 Files.write(file.toPath(),nextBytes);
             }
+            if(schema==2&&!next.has("workspaceUiRevision")){
+                JsonObject templates=next.getAsJsonObject("templates");
+                if(templates==null){templates=new JsonObject();next.add("templates",templates);}
+                JsonObject pages=templates.getAsJsonObject("pages");
+                if(pages==null){pages=new JsonObject();templates.add("pages",pages);}
+                try(var in=plugin.getResource("ui.json")){
+                    var fresh=JsonParser.parseString(new String(in.readAllBytes(),StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("templates").getAsJsonObject("pages");
+                    for(String id:List.of("insurance","checkin","aura"))pages.add(id,fresh.get(id));
+                }
+                next.addProperty("workspaceUiRevision",1);
+                nextBytes=GSON.toJson(next).getBytes(StandardCharsets.UTF_8);
+                Files.copy(file.toPath(),new File(plugin.getDataFolder(),"ui.workspace-ui."+System.currentTimeMillis()+".json.bak").toPath());
+                Files.write(file.toPath(),nextBytes);
+            }
             if (schema != 2 || nextBytes.length > MAX_DEFINITION)
                 throw new IllegalArgumentException("unsupported UI schema or size: " + schema);
             definitionBytes = nextBytes;
@@ -850,7 +952,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
-        musicPlayers.remove(id); searchPlayers.remove(id); adminToastPlayers.remove(id); districtEditors.remove(id); searchTimes.remove(id);
+        musicPlayers.remove(id); searchPlayers.remove(id); adminToastPlayers.remove(id); districtEditors.remove(id);workspaceUiPlayers.remove(id); searchTimes.remove(id);
         workspacePlayers.remove(id);
         hudPlayers.remove(id);
         hudStates.remove(id);

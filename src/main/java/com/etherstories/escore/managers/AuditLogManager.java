@@ -31,9 +31,19 @@ public class AuditLogManager {
     public AuditLogManager(ES2UniPlugin plugin) {
         this.plugin = plugin;
         this.dir = new File(plugin.getDataFolder(), "audit");
-        // 不在构造时建目录；启用并首次写入时再创建
+        prune();
+        org.bukkit.Bukkit.getScheduler().runTaskTimerAsynchronously(plugin,this::prune,20L*3600,20L*3600);
     }
 
+    private synchronized void prune(){
+        LocalDate cutoff=LocalDate.now().minusDays(6);
+        File[] files=dir.listFiles((d,n)->n.matches("audit-[0-9]{4}-[0-9]{2}-[0-9]{2}[.]log"));
+        if(files!=null)for(File f:files)try{
+            LocalDate date=LocalDate.parse(f.getName().substring(6,16));
+            if(date.isBefore(cutoff))Files.deleteIfExists(f.toPath());
+        }catch(IOException|java.time.DateTimeException ex){plugin.getLogger().warning("清理审计日志失败: "+f.getName());}
+        synchronized(recent){recent.removeIf(line->line.length()>=10&&line.substring(0,10).compareTo(cutoff.toString())<0);}
+    }
     public boolean isEnabled() {
         return plugin.getConfig().getBoolean("audit.enabled", true);
     }
@@ -95,6 +105,7 @@ public class AuditLogManager {
 
     public record Page(List<String> lines,boolean older) {}
     public synchronized Page readPage(LocalDate day,int page,int size){
+        if(day.isBefore(LocalDate.now().minusDays(6))||day.isAfter(LocalDate.now()))return new Page(List.of(),false);
         int n=Math.max(1,Math.min(200,size));
         int skip=Math.max(0,Math.min(99,page))*n;
         File file=new File(dir,"audit-"+day+".log");

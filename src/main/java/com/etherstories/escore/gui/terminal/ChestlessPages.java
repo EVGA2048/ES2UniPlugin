@@ -1058,12 +1058,13 @@ final class ChestlessPages {
         });
         hub.registerAction("audit.dayback",(p,s,raw)->{
             if(!p.hasPermission("es2uni.admin"))return;
-            s.put("audit-day",Integer.toString(Math.min(365,auditIndex(s,"audit-day")+1)));s.put("audit-page","0");hub.refresh(p);
+            s.put("audit-day",Integer.toString(Math.min(6,auditIndex(s,"audit-day")+1)));s.put("audit-page","0");hub.refresh(p);
         });
         hub.registerAction("audit.dayforward",(p,s,raw)->{
             if(!p.hasPermission("es2uni.admin"))return;
             s.put("audit-day",Integer.toString(Math.max(0,auditIndex(s,"audit-day")-1)));s.put("audit-page","0");hub.refresh(p);
         });
+        hub.registerAction("ins.preview",(p,s,raw)->hub.refresh(p));
         hub.registerAction("ins.bak", (p, s, raw) -> {
             plugin.getInsuranceManager().backup(p);
             var b = plugin.getInsuranceManager().getBackup(p.getUniqueId());
@@ -1663,7 +1664,7 @@ final class ChestlessPages {
             out.add(TerminalButton.of("mail.name", EcosStyle.BOOK_ORANGE + "输入名字", "离线也可写"));
         int n = 0;
         for (Player t : Bukkit.getOnlinePlayers()) {
-            if (t.equals(p)) continue;
+            if (t.equals(p)||!p.canSee(t)) continue;
             out.add(TerminalButton.of("sel.go", EcosStyle.BOOK_COBALT + "▸ " + t.getName(),
                     t.getPing() + "ms", t.getName()));
             n++;
@@ -2063,7 +2064,7 @@ final class ChestlessPages {
         if(!p.hasPermission("es2uni.admin"))return List.of();
         List<TerminalButton> rows=new ArrayList<>();
         rows.add(TerminalButton.of("audit.refresh","刷新"));
-        if(auditIndex(s,"audit-day")<365)rows.add(TerminalButton.of("audit.dayback","前一天"));
+        if(auditIndex(s,"audit-day")<6)rows.add(TerminalButton.of("audit.dayback","前一天"));
         if(auditIndex(s,"audit-day")>0)rows.add(TerminalButton.of("audit.dayforward","后一天"));
         if(auditIndex(s,"audit-page")>0)rows.add(TerminalButton.of("audit.newer","上一页"));
         if("true".equals(s.get("audit-older")))rows.add(TerminalButton.of("audit.older","下一页"));
@@ -2076,7 +2077,7 @@ final class ChestlessPages {
         var im = plugin.getInsuranceManager();
         var hist = im.getHistory(p.getUniqueId());
         var bak = im.getBackup(p.getUniqueId());
-        out.add(TerminalButton.of("list.back",
+        out.add(TerminalButton.of("ins.preview",
                 EcosStyle.BOOK_INK + (bak == null ? "尚无备份" : "最新备份 " + bak.timeLabel()),
                 "历史备份 "+hist.size()+" 份"));
         out.add(TerminalButton.of("ins.bak", EcosStyle.BOOK_JIQING + "立即备份", "写入当前背包"));

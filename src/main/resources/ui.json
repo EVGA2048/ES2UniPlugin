@@ -22,7 +22,9 @@
     "gap": 14,
     "cornerMark": true,
     "bookmarkPull": 9,
-    "style": "etharia"
+    "style": "etharia",
+    "ticker": true,
+    "tickerSpeed": 32
   },
   "motion": {
     "open": 240,
@@ -126,6 +128,40 @@
           "type": "actions",
           "columns": 2
         }
+      ],
+      "insurance": [
+        {
+          "type": "heading"
+        },
+        {
+          "type": "insurance"
+        },
+        {
+          "type": "actions"
+        }
+      ],
+      "checkin": [
+        {
+          "type": "heading"
+        },
+        {
+          "type": "calendar"
+        },
+        {
+          "type": "actions",
+          "columns": 3
+        }
+      ],
+      "aura": [
+        {
+          "type": "heading"
+        },
+        {
+          "type": "aura"
+        },
+        {
+          "type": "actions"
+        }
       ]
     }
   },
@@ -199,5 +235,6 @@
   },
   "releaseRevision": 1,
   "auditRevision": 1,
-  "districtRevision": 1
+  "districtRevision": 1,
+  "workspaceUiRevision": 1
 }

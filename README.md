@@ -12,9 +12,9 @@ All Rights Reserved. See [LICENSE](LICENSE).
 
 ## ECOS 9.5.0
 
-服务端：Paper 1.21.1 / Java 21。配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.8.0（NeoForge 1.21.1）。
+服务端：Paper 1.21.1 / Java 21。配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.9.0（NeoForge 1.21.1）。
 
-构建：`mvn package`。产物：`target/ES2UniPlugin-1.20.93.jar`。替换旧插件后重启服务器，不同时加载多个版本。
+构建：`mvn package`。产物：`target/ES2UniPlugin-1.20.94.jar`。替换旧插件后重启服务器，不同时加载多个版本。
 
 ## 界面与协议
 
@@ -37,7 +37,7 @@ AllMusic 负责播放、费用及队列管理。ECOS 同步曲目、封面、歌
 
 ## 审计日志
 
-管理员书签“审计日志”支持按日期、分页及刷新查看。文件位于 `plugins/ES2UniPlugin/audit/audit-YYYY-MM-DD.log`。
+管理员书签“审计日志”支持最近七个自然日的日期切换、分页及刷新。超过七日的日志自动清理。文件位于 `plugins/ES2UniPlugin/audit/audit-YYYY-MM-DD.log`。
 `audit.enabled: true` 启用常规审计；资产恢复审计不受该开关限制。在线管理员通过原版通知或聊天接收申请及频繁申请提醒。
 
 
@@ -45,3 +45,5 @@ AllMusic 负责播放、费用及队列管理。ECOS 同步曲目、封面、歌
 
 地区采用 X/Z 多边形，支持 3–128 个顶点及凹多边形；旧矩形地区与领地数据继续有效。管理员从管理控制台进入地区管理，创建或编辑选区后领取测绘工具。右键方块添加顶点，左键撤销，潜行右键闭合，潜行左键清除。ECOS 支持拖动顶点并由服务端校验。传送点从管理员当前位置设置，必须在地区内；公开后玩家可在位置页查看并传送。
 命令：`/ecos region begin`、`tool`、`edit <名称>`、`add`、`undo`、`close`、`save <名称>`、`spawn <名称>`、`visible <名称>`、`cancel`。数据保存至 regions.yml，地区操作记录至审计日志。
+
+主页按客户端当地时间显示问候；顶部滚动播报交易额、商店交易额、税收、在线人数与未读邮件。签到采用月历，资产恢复提供只读备份物品槽预览。QuickShop 成交事件实际税额纳入交易日报，不重复估算附加税。
