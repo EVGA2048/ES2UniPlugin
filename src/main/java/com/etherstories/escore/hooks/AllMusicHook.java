@@ -7,6 +7,7 @@ import org.bukkit.plugin.Plugin;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -359,24 +360,23 @@ public class AllMusicHook {
                 mapF.setAccessible(true);
                 Object raw = mapF.get(save);
                 if (raw instanceof Map<?, ?> map && !map.isEmpty()) {
-                    List<Long> keys = new ArrayList<>();
-                    for (Object k : map.keySet()) {
-                        if (k instanceof Number n) keys.add(n.longValue());
-                    }
-                    Collections.sort(keys);
+                    List<Map.Entry<?, ?>> entries = new ArrayList<>();
+                    for (var e : map.entrySet()) if(e.getKey() instanceof Number) entries.add(e);
+                    entries.sort(Comparator.comparingLong(e -> ((Number)e.getKey()).longValue()));
                     int idx = -1;
-                    for (int i = 0; i < keys.size(); i++) {
-                        if (keys.get(i) <= nowMs) idx = i;
+                    for(int i=0;i<entries.size();i++) {
+                        if(((Number)entries.get(i).getKey()).longValue()<=nowMs)idx=i;
                         else break;
                     }
-                    if (idx < 0) idx = 0;
-                    Object item = map.get(keys.get(idx));
-                    if (lyric.isBlank() && item != null) {
-                        lyric = field(item, "lyric");
-                        tlyric = field(item, "tlyric");
+                    if(idx>=0) {
+                        Object item=entries.get(idx).getValue();
+                        if(lyric.isBlank() && item!=null) {
+                            lyric=field(item,"lyric");
+                            tlyric=field(item,"tlyric");
+                        }
+                        if(idx>0)prev=field(entries.get(idx-1).getValue(),"lyric");
                     }
-                    if (idx > 0) prev = field(map.get(keys.get(idx - 1)), "lyric");
-                    if (idx + 1 < keys.size()) next = field(map.get(keys.get(idx + 1)), "lyric");
+                    if(idx+1<entries.size())next=field(entries.get(idx+1).getValue(),"lyric");
                 }
             }
             return new LyricNow(nz(lyric), nz(tlyric), nz(prev), nz(next), nowMs, allMs);

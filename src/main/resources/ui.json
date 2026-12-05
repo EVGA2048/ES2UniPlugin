@@ -1,14 +1,14 @@
 {
   "schema": 2,
   "theme": {
-    "accent": "#2854D1",
+    "accent": "#315DDE",
     "background": "#151C28",
-    "panel": "#F7F8FA",
-    "panel2": "#E9EDF3",
-    "text": "#263143",
-    "muted": "#64758A",
-    "line": "#C7D0DE",
-    "hover": "#DBE5F8"
+    "panel": "#F3F5F8",
+    "panel2": "#E5EAF1",
+    "text": "#202C3D",
+    "muted": "#63748B",
+    "line": "#CBD4E2",
+    "hover": "#D9E3FA"
   },
   "window": {
     "maxWidth": 760,
@@ -21,7 +21,8 @@
     "railWidth": 98,
     "gap": 14,
     "cornerMark": true,
-    "bookmarkPull": 9
+    "bookmarkPull": 9,
+    "style": "etharia"
   },
   "motion": {
     "open": 240,
@@ -54,8 +55,11 @@
     "pages": {
       "home-screen": [
         {
-          "type": "workspace",
-          "size": 0
+          "type": "workspace"
+        },
+        {
+          "type": "music",
+          "style": "compact"
         }
       ],
       "inbox": [
@@ -82,6 +86,20 @@
         {
           "type": "actions",
           "columns": 1,
+          "style": "list"
+        }
+      ],
+      "music": [
+        {
+          "type": "music"
+        },
+        {
+          "type": "space",
+          "size": 8
+        },
+        {
+          "type": "actions",
+          "columns": 2,
           "style": "list"
         }
       ]
@@ -138,5 +156,20 @@
       "checkin",
       "ping"
     ]
+  },
+  "musicRevision": 1,
+  "music": {
+    "enabled": true,
+    "home": true,
+    "coverSize": 86,
+    "translation": true,
+    "labels": {
+      "playing": "正在播放",
+      "idle": "暂无播放",
+      "unavailable": "AllMusic 未连接",
+      "muted": "已关闭听歌",
+      "noLyric": "暂无歌词"
+    },
+    "cdnFallback": true
   }
 }

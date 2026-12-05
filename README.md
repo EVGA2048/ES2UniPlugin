@@ -68,3 +68,7 @@ openStyle=simple 为简化展开，open=0/close=0 关闭相应动画。
 Client 0.5.0 advertises workspace support in HELLO. SCREEN then contains the full permitted bookmark list and, on the home page, a profile with name, signature and ordered field rows. Old clients and vanilla fallback retain their original three global entries and application launcher actions. Bookmarks open existing server routes directly, while nested pages maintain their route history. Admin and ESLink entries are gated on permission and feature availability.
 The server document configures shell.navigation=bookmarks, railWidth, bookmarkPull, motion.bookmark, workspace.modelWidth/modelHeight/followMouse/fields. The home template uses the workspace block. Old schema 2 documents are backed up before migrating to this layout. Default opening is simplified to 240 ms.
 Personal profile is a snapshot on SCREEN; the client HUD updates unread count, ping and region while the screen is visible. The native entity preview and health bar use the local player entity.
+
+
+### ECOS AllMusic
+The optional MUSIC_STATE packet mirrors song identity, artist, album, artwork URL, requester, queue count, lyrics and playback timing every five ticks. AllMusic remains responsible for audio and existing actions. New clients receive the music block; existing installations migrate the music template and append a compact home block with a configuration backup. AllMusic 4.1.8 source was used as the compatibility target; in-game testing is required.

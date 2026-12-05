@@ -45,6 +45,8 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     private final Set<UUID> failedPlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, long[]> actionWindow = new ConcurrentHashMap<>();
 
+    private final Set<UUID> musicPlayers = ConcurrentHashMap.newKeySet();
+    private org.bukkit.scheduler.BukkitTask musicTask;
     private final Set<UUID> workspacePlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> hudPlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, HudState> hudStates = new ConcurrentHashMap<>();
@@ -71,6 +73,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         installed = true;
         hudTask = Bukkit.getScheduler().runTaskTimer(plugin, this::pollHud, 20L, 20L);
+        musicTask = Bukkit.getScheduler().runTaskTimer(plugin,this::pollMusic, 10L, 5L);
         plugin.getLogger().info("客户端 UI 通道已注册: " + CHANNEL + "  uiVersion=" + version);
     }
 
@@ -78,6 +81,8 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         if (!installed) return;
         try { Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, CHANNEL, this); } catch (Throwable ignored) {}
         try { Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, CHANNEL); } catch (Throwable ignored) {}
+        if (musicTask != null) musicTask.cancel();
+        musicTask = null; musicPlayers.clear();
         if (hudTask != null) hudTask.cancel();
         hudTask = null;
         workspacePlayers.clear(); hudPlayers.clear(); hudStates.clear();
@@ -182,6 +187,9 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             return;
         }
         modPlayers.add(player.getUniqueId());
+        if (msg.has("music") && msg.get("music").isJsonPrimitive() && msg.get("music").getAsBoolean())
+            musicPlayers.add(player.getUniqueId());
+        else musicPlayers.remove(player.getUniqueId());
         if (msg.has("workspace") && msg.get("workspace").isJsonPrimitive() && msg.get("workspace").getAsBoolean())
             workspacePlayers.add(player.getUniqueId());
         else workspacePlayers.remove(player.getUniqueId());
@@ -193,6 +201,46 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         send(player, hello(auto, null));
         if (auto && !version.equals(clientVersion)) sendDefinition(player);
         if (auto) updateHud(player, true);
+    }
+
+    /** One shared AllMusic snapshot, no audio forwarding or duplicate playback. */
+    private void pollMusic() {
+        if (musicPlayers.isEmpty()) return;
+        var hook = plugin.getAllMusicHook();
+        boolean available = hook != null && hook.isAvailable();
+        var now = available ? hook.getNowPlaying() : null;
+        var ly = now != null && now.id()!=null && !now.id().isBlank() ? hook.getLyricNow() : null;
+        JsonObject packet = new JsonObject();
+        packet.addProperty("t","MUSIC_STATE");
+        packet.addProperty("available",available);
+        boolean playing = now != null && now.id()!=null && !now.id().isBlank();
+        packet.addProperty("playing",playing);
+        if (playing) {
+            packet.addProperty("id",musicText(now.id(),128));
+            packet.addProperty("name",musicText(now.name(),256));
+            packet.addProperty("artist",musicText(now.author(),256));
+            packet.addProperty("album",musicText(now.album(),256));
+            packet.addProperty("cover",musicText(now.pic(),2048));
+            packet.addProperty("caller",musicText(now.caller(),128));
+            packet.addProperty("queue",now.queueSize());
+            packet.addProperty("lyric",ly==null?"":musicText(ly.lyric(),512));
+            packet.addProperty("translation",ly==null?"":musicText(ly.tlyric(),512));
+            packet.addProperty("previous",ly==null?"":musicText(ly.prev(),512));
+            packet.addProperty("next",ly==null?"":musicText(ly.next(),512));
+            packet.addProperty("position",ly==null?0:Math.max(0,ly.nowMs()));
+            packet.addProperty("duration",ly==null?0:Math.max(0,ly.allMs()));
+        }
+        for (UUID id : musicPlayers) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null || !useClientUi(p)) continue;
+            // AllMusic's per-player mute state remains authoritative.
+            packet.addProperty("muted",available && hook.isMuted(p));
+            send(p,packet);
+        }
+    }
+    private static String musicText(String s,int max) {
+        if(s==null)return "";
+        return s.length()>max?s.substring(0,max):s;
     }
 
     private boolean hudEnabled(String kind) {
@@ -215,6 +263,8 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         o.addProperty("kind", "friend");
         o.addProperty("title", online ? "好友上线" : "好友离线");
         o.addProperty("body", plain(friend));
+        Player source = Bukkit.getPlayerExact(friend);
+        if(source != null) o.addProperty("uuid",source.getUniqueId().toString());
         o.addProperty("online", online);
         return send(recipient,o);
     }
@@ -560,6 +610,31 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                     }
                 }
             }
+            if (schema == 2 && !next.has("musicRevision")) {
+                try (var in = plugin.getResource("ui.json")) {
+                    if(in != null) {
+                        JsonObject fresh=JsonParser.parseString(new String(in.readAllBytes(),StandardCharsets.UTF_8)).getAsJsonObject();
+                        JsonObject templates=next.getAsJsonObject("templates");
+                        if(templates==null) {templates=new JsonObject();next.add("templates",templates);}
+                        JsonObject pages=templates.getAsJsonObject("pages");
+                        if(pages==null) {pages=new JsonObject();templates.add("pages",pages);}
+                        pages.add("music",fresh.getAsJsonObject("templates").getAsJsonObject("pages").get("music"));
+                        var home=pages.getAsJsonArray("home-screen");
+                        if(home!=null) {
+                            boolean hasMusic=false;
+                            for(var block:home) if(block.isJsonObject() && "music".equals(str(block.getAsJsonObject(),"type")))hasMusic=true;
+                            if(!hasMusic){JsonObject b=new JsonObject();b.addProperty("type","music");b.addProperty("style","compact");home.add(b);}
+                        }
+                        if(!next.has("music"))next.add("music",fresh.get("music"));
+                        JsonObject shell=next.getAsJsonObject("shell");
+                        if(shell!=null && !shell.has("style"))shell.addProperty("style","etharia");
+                        next.addProperty("musicRevision",1);
+                        Files.copy(file.toPath(),new File(plugin.getDataFolder(),"ui.music0."+System.currentTimeMillis()+".json.bak").toPath());
+                        nextBytes=GSON.toJson(next).getBytes(StandardCharsets.UTF_8);
+                        Files.write(file.toPath(),nextBytes);
+                    }
+                }
+            }
             if (schema != 2 || nextBytes.length > MAX_DEFINITION)
                 throw new IllegalArgumentException("unsupported UI schema or size: " + schema);
             definitionBytes = nextBytes;
@@ -616,6 +691,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
+        musicPlayers.remove(id);
         workspacePlayers.remove(id);
         hudPlayers.remove(id);
         hudStates.remove(id);
