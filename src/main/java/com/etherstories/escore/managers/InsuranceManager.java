@@ -144,7 +144,8 @@ public class InsuranceManager {
 
     public DeathCover inspect(org.bukkit.Location loc) {
         if (loc == null) return new DeathCover(false, "none", "");
-        if (plugin.getConfig().getBoolean("municipal.insurance.cover-transit", true)
+        if (plugin.getConfigManager().isTransitEnabled()
+                && plugin.getConfig().getBoolean("municipal.insurance.cover-transit", true)
                 && plugin.getTransitManager() != null) {
             var s = plugin.getTransitManager().stationAt(loc);
             if (s != null) {

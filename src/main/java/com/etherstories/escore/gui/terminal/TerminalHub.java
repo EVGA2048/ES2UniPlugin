@@ -29,7 +29,16 @@ public final class TerminalHub {
         BuiltinActions.register(this, plugin);
         ListPages.registerActions(this, plugin);
         ChestlessPages.registerActions(this, plugin);
-        setView(new BookTerminalView(plugin));
+        TerminalView fallback;
+        if (plugin.getConfig().getBoolean("terminal.inventory-ui", true)) {
+            InventoryTerminalView inv = new InventoryTerminalView(plugin);
+            fallback = inv;
+            plugin.getServer().getPluginManager().registerEvents(inv, plugin);
+        } else {
+            fallback = new BookTerminalView(plugin);
+        }
+        ClientUiBridge bridge = plugin.getClientUiBridge();
+        setView(bridge == null ? fallback : new HybridTerminalView(fallback, bridge));
     }
 
     public ES2UniPlugin plugin() { return plugin; }
@@ -53,7 +62,37 @@ public final class TerminalHub {
     }
 
     public List<TerminalPage> visiblePages(Player player) {
-        return pages.values().stream().filter(p -> p.listed(player)).toList();
+        return pages.values().stream()
+                .filter(p -> !featurePageDisabled(p.id()) && p.listed(player))
+                .toList();
+    }
+
+    /** 房产 / 酒店 / 轨道交通关闭时，对应终端页整体不可进入。 */
+    private boolean featurePageDisabled(String pageId) {
+        if (pageId == null) return false;
+        if (pageId.equals("estate") || pageId.startsWith("estate-"))
+            return !plugin.getConfigManager().isEstateEnabled();
+        if (pageId.equals("hotel") || pageId.startsWith("hotel-"))
+            return !plugin.getConfigManager().isHotelEnabled();
+        if (pageId.startsWith("transit-"))
+            return !plugin.getConfigManager().isTransitEnabled();
+        return false;
+    }
+
+    private boolean featureActionDisabled(String actionId) {
+        if (actionId == null) return false;
+        if (actionId.startsWith("estate.")) return !plugin.getConfigManager().isEstateEnabled();
+        if (actionId.startsWith("hotel.") || actionId.startsWith("room."))
+            return !plugin.getConfigManager().isHotelEnabled();
+        if (actionId.equals("muni.transit")) return !plugin.getConfigManager().isTransitEnabled();
+        if (actionId.startsWith("tvm.") || actionId.startsWith("office.")
+                || actionId.startsWith("adjust.") || actionId.startsWith("ticket.")
+                || actionId.startsWith("map.") || actionId.startsWith("tad.")
+                || actionId.startsWith("st.") || actionId.startsWith("edge.")
+                || actionId.startsWith("ty.") || actionId.startsWith("an.")
+                || actionId.startsWith("tc.") || actionId.startsWith("tr."))
+            return !plugin.getConfigManager().isTransitEnabled();
+        return false;
     }
 
     public Collection<TerminalPage> pages() { return pages.values(); }
@@ -70,7 +109,7 @@ public final class TerminalHub {
         TerminalSession session = sessions.computeIfAbsent(player.getUniqueId(), id -> new TerminalSession());
         if (pageId != null) {
             TerminalPage page = pages.get(pageId);
-            if (page != null && page.visible(player)) {
+            if (page != null && !featurePageDisabled(pageId) && page.visible(player)) {
                 String cur = session.pageId();
                 if (cur != null && !pageId.equals(cur)) {
                     TerminalPage prev = pages.get(cur);
@@ -82,6 +121,7 @@ public final class TerminalHub {
             }
         }
         if (session.pageId() == null || page(session.pageId()) == null
+                || featurePageDisabled(session.pageId())
                 || !page(session.pageId()).visible(player)) {
             session.setPageId(firstVisible(player));
         }
@@ -116,7 +156,7 @@ public final class TerminalHub {
         if (actionId.startsWith("tab:") || actionId.startsWith("tab.")) {
             String id = actionId.substring(4).toLowerCase();
             TerminalPage page = pages.get(id);
-            if (page == null || !page.visible(player)) return;
+            if (page == null || featurePageDisabled(id) || !page.visible(player)) return;
             session.setPageId(id);
             playClick(player);
             view.refresh(player, session);
@@ -130,6 +170,7 @@ public final class TerminalHub {
     }
 
     private boolean allowed(Player player, TerminalSession session, String actionId) {
+        if (featureActionDisabled(actionId)) return false;
         if (actionId.equals("close") || actionId.equals("head")) return true;
         TerminalPage page = page(session.pageId());
         if (page == null) return false;

@@ -29,8 +29,6 @@ import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import io.papermc.paper.event.player.AsyncChatEvent;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BookMeta;
@@ -1604,6 +1602,7 @@ public class GUIListener implements Listener {
             return;
         }
         if (slot == MunicipalOfficeGUI.SLOT_TRANSIT) {
+            if (!plugin.getConfigManager().isTransitEnabled()) return;
             player.closeInventory();
             Bukkit.getScheduler().runTask(plugin, () -> plugin.getTransitOfficeGUI().open(player));
             return;
@@ -2701,19 +2700,6 @@ public class GUIListener implements Listener {
     }
 
     // ── Chat intercept ────────────────────────────────────────────────────────
-
-    @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
-    public void onPaperChat(AsyncChatEvent event) {
-        Player player = event.getPlayer();
-        String plain = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
-        if (isReplay(player.getUniqueId(), plain) || isAwaitingChat(player)) {
-            event.setCancelled(true);
-            event.viewers().clear();
-        }
-        if (plugin.getAnvilInputGUI().isInInput(player) && !isReplay(player.getUniqueId(), plain)) {
-            takeAnvilLine(player, plain);
-        }
-    }
 
     @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
     public void onPlayerChat(AsyncPlayerChatEvent event) {

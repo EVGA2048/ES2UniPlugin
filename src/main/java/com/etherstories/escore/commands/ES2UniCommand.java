@@ -151,6 +151,21 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
                 ));
             }
 
+            case "uistatus" -> {
+                if (!sender.hasPermission("es2uni.admin")) { noPerms(sender); return true; }
+                var bridge = plugin.getClientUiBridge();
+                sender.sendMessage(ColorUtil.colorize("&8[ECOS] &7UI mode: &f"
+                        + plugin.getConfigManager().getTerminalUiMode()
+                        + " &8| &7channel: &f" + (bridge != null && bridge.isAvailable() ? "on" : "off")
+                        + " &8| &7uiVersion: &f" + (bridge == null ? "-" : bridge.version())
+                        + " &8| &7mod players: &f" + (bridge == null ? 0 : bridge.modPlayerCount())));
+                if (sender instanceof Player p && bridge != null) {
+                    sender.sendMessage(ColorUtil.colorize("&8[ECOS] &7你本次会话: &f"
+                            + (!bridge.knowsMod(p) ? "未握手（箱子界面）"
+                            : bridge.useClientUi(p) ? "客户端 UI" : "箱子界面（服务端强制）")));
+                }
+            }
+
             case "broadcast" -> {
                 if (!sender.hasPermission("es2uni.admin")) { noPerms(sender); return true; }
                 if (args.length < 2) { sender.sendMessage(ColorUtil.colorize("&c用法: /ecos broadcast <消息>")); return true; }
@@ -273,11 +288,13 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
             }
 
             case "hotel" -> {
+                if (!plugin.getConfigManager().isHotelEnabled()) return featureDisabled(sender, "酒店");
                 if (!(sender instanceof Player p)) { sender.sendMessage("仅玩家可执行"); return true; }
                 handleHotel(p, args);
             }
 
             case "estate" -> {
+                if (!plugin.getConfigManager().isEstateEnabled()) return featureDisabled(sender, "房产");
                 if (!(sender instanceof Player p)) { sender.sendMessage("仅玩家可执行"); return true; }
                 handleEstate(p, args);
             }
@@ -396,7 +413,10 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
 
             case "municipal", "muni", "city" -> handleMunicipal(sender, args);
 
-            case "transit", "rail", "metro" -> handleTransit(sender, args);
+            case "transit", "rail", "metro" -> {
+                if (!plugin.getConfigManager().isTransitEnabled()) return featureDisabled(sender, "轨道交通");
+                handleTransit(sender, args);
+            }
 
             case "reports", "report" -> {
                 if (!sender.hasPermission("es2uni.admin")) { noPerms(sender); return true; }
@@ -2341,6 +2361,10 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
                     return;
                 }
                 case "transit", "rail" -> {
+                    if (!plugin.getConfigManager().isTransitEnabled()) {
+                        p.sendMessage(ColorUtil.colorize("&8[ECOS] &7轨道交通功能已关闭"));
+                        return;
+                    }
                     plugin.getTransitOfficeGUI().open(p);
                     return;
                 }
@@ -2759,6 +2783,11 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
         return url + (url.contains("?") ? "&" : "?") + "code=" + code;
     }
 
+    private boolean featureDisabled(CommandSender sender, String feature) {
+        sender.sendMessage(ColorUtil.colorize("&8[ECOS] &7" + feature + "功能已关闭"));
+        return true;
+    }
+
     private void noPerms(CommandSender s) {
         s.sendMessage(ColorUtil.colorize(plugin.getConfigManager().getNoPermMessage()));
     }
@@ -2778,9 +2807,9 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
     }
 
     private List<String> tabCompleteInner(CommandSender sender, String[] args) {
-        if (args.length == 1)
-            return filterPrefix(args[0], List.of(
-                    "help", "menu", "gui", "web", "tps", "version", "event", "afk",
+        if (args.length == 1) {
+            List<String> names = new ArrayList<>(List.of(
+                    "help", "menu", "gui", "web", "tps", "version", "uistatus", "event", "afk",
                     "friends", "friend", "mail", "mailbox", "online",
                     "notice", "notices", "leaderboard", "lb", "top",
                     "checkin", "death", "deaths", "status", "r", "reply",
@@ -2790,6 +2819,12 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
                     "audit", "tradereport", "taxreport", "reports", "report",
                     "showcase", "machine", "lucky", "guide", "newbie",
                     "municipal", "muni", "city", "transit", "rail", "metro", "pve"));
+            if (!plugin.getConfigManager().isEstateEnabled())
+                names.removeAll(List.of("estate", "hotel"));
+            if (!plugin.getConfigManager().isTransitEnabled())
+                names.removeAll(List.of("transit", "rail", "metro"));
+            return filterPrefix(args[0], names);
+        }
 
         if (args.length == 2) {
             return switch (args[0].toLowerCase()) {

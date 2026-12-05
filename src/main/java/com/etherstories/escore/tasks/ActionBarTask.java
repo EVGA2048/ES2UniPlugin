@@ -70,10 +70,12 @@ public class ActionBarTask extends BukkitRunnable {
             }
 
             String text = result.format(ColorUtil.colorize(SEPARATOR));
-            if (plugin.getTransitManager() != null) {
+            boolean transitOn = plugin.getConfigManager().isTransitEnabled()
+                    && plugin.getTransitManager() != null;
+            if (transitOn) {
                 plugin.getTransitManager().tickArrive(player, loc);
             }
-            String station =                 plugin.getTransitManager() == null
+            String station = !transitOn
                     ? null : plugin.getTransitManager().formatActionBar(player, loc);
             if (station != null && text != null) {
                 ab.setSticky(player, station + ColorUtil.colorize(SEPARATOR) + ColorUtil.colorize("&7" + text));

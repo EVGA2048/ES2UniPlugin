@@ -8,7 +8,7 @@
 # ============================================================
 
 # 配置文件版本，请勿修改此项（插件会自动迁移；不会覆盖你改过的数值）
-config-version: 40
+config-version: 43
 
 # ── ECOS 网页终端（长期 Token；离线可看公屏/点歌）──────────────
 web:
@@ -314,6 +314,16 @@ terminal:
   pay-confirm-title: "&e&l确认转账"
   # 玩家自助领取终端花费（/ecos claim）；管理 /ecos give 免费
   claim-cost: 4096
+  # 现代箱子式终端（图标 + 顶栏切页）。false 则回退到书页终端。
+  inventory-ui: true
+  # 终端界面模式：
+  #   auto   = 装了 ECOS 客户端 UI 模组的玩家用客户端界面，其余玩家用箱子界面
+  #   plugin = 强制所有玩家使用插件箱子界面（客户端模组会被要求停用）
+  ui-mode: auto
+  # 客户端 UI 模组协议；不需要在服务端安装模组，仅通过插件消息通道通信。
+  client-ui:
+    enabled: true
+    protocol: 1
 
 # ── 武器技能系统 ─────────────────────────────────────────────────────────────
 weapons:
@@ -449,16 +459,22 @@ territory:
 
 # ── 房产（按规定登记的 3D 房间，和领地独立）────────────────
 estate:
+  # 关闭后：房产命令、终端入口、魔杖、网页操作全部停用；数据保留，不删除。
+  enabled: false
   max-volume: 32768   # 玩家自助登记体积上限（格）；管理 /ecos estate set 不受限
   register-fee: 2048  # 玩家自建住宅/公寓注册费；管理预制、商铺/公共免费
 
 # ── 酒店（入住制，房间先登记房产再绑）────────────────────────
 hotel:
+  # 酒店依赖房产；房产关闭时酒店也会自动停用。
+  enabled: false
   default-price: 256
 
 # ── 轨道交通（闸机 / 单程票 / 交通卡 / 闪付）────────────────────────
 # 票款进 transit.sink-account；空则用 tax.sink-account
 transit:
+  # 关闭后：线路/车站/闸机/TVM/车票/报站/乘车记录等全部停用；数据保留。
+  enabled: false
   journey-timeout-seconds: 5400   # 90 分钟未出站，再进站收全程票
   cancel-grace-seconds: 900       # 15 分钟内同站再刷 = 取消行程
   ticket-expire-seconds: 7200     # 单程票 2 小时失效

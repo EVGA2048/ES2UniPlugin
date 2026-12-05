@@ -1700,7 +1700,8 @@ final class ChestlessPages {
         out.add(TerminalButton.of("muni.clean", EcosStyle.BOOK_MUTED + "清理"));
         out.add(TerminalButton.of("muni.recycle", EcosStyle.BOOK_JIQING + "回收站"));
         out.add(TerminalButton.of("muni.ins", EcosStyle.BOOK_COBALT + "保险"));
-        out.add(TerminalButton.of("muni.transit", EcosStyle.BOOK_COBALT + "交通"));
+        if (plugin.getConfigManager().isTransitEnabled())
+            out.add(TerminalButton.of("muni.transit", EcosStyle.BOOK_COBALT + "交通"));
         if (p.hasPermission("es2uni.admin"))
             out.add(TerminalButton.of("muni.pve", EcosStyle.BOOK_ORANGE + "PVE 棒", "刷怪 / 精英"));
         return out;

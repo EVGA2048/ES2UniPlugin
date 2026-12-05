@@ -81,6 +81,7 @@ public class ES2UniPlugin extends JavaPlugin {
     // GUIs
     private ECOSTerminalGUI  ecosTerminalGUI;
     private com.etherstories.escore.gui.terminal.TerminalHub terminalHub;
+    private com.etherstories.escore.gui.terminal.ClientUiBridge clientUiBridge;
     private EventListGUI     eventListGUI;
     private AdminEventGUI    adminEventGUI;
     private AnvilInputGUI    anvilInputGUI;
@@ -217,8 +218,10 @@ public class ES2UniPlugin extends JavaPlugin {
 
         ecosTerminalGUI = new ECOSTerminalGUI(this);
         terminalHub = new com.etherstories.escore.gui.terminal.TerminalHub(this);
+        clientUiBridge = new com.etherstories.escore.gui.terminal.ClientUiBridge(this);
         try {
             terminalHub.installDefaults();
+            clientUiBridge.install();
         } catch (Throwable t) {
             getLogger().severe("终端 Hub 初始化失败: " + t);
             t.printStackTrace();
@@ -302,21 +305,31 @@ public class ES2UniPlugin extends JavaPlugin {
         adminGrantGUI      = new AdminGrantGUI(this);
         skillShopGUI       = new SkillShopGUI(this);
             getServer().getPluginManager().registerEvents(new AFKListener(this), this);
-            getServer().getPluginManager().registerEvents(new ChatItemListener(this), this);
+            // ChatItemListener 依赖 Paper 的 AsyncChatEvent；Arclight 上没有该事件，
+            // 先探测再注册，避免整类加载失败刷错误。
+            try {
+                Class.forName("io.papermc.paper.event.player.AsyncChatEvent");
+                getServer().getPluginManager().registerEvents(new ChatItemListener(this), this);
+            } catch (Throwable ignored) {
+                getLogger().info("未检测到 Paper AsyncChatEvent，聊天物品预览不启用");
+            }
             getServer().getPluginManager().registerEvents(new GUIListener(this), this);
             getServer().getPluginManager().registerEvents(new WeaponListener(this), this);
             getServer().getPluginManager().registerEvents(
                     new com.etherstories.escore.listeners.TimeStopListener(), this);
             getServer().getPluginManager().registerEvents(
                     new com.etherstories.escore.listeners.PveListener(this), this);
-            getServer().getPluginManager().registerEvents(
-                    new com.etherstories.escore.listeners.TransitGateListener(this), this);
+            if (configManager.isTransitEnabled())
+                getServer().getPluginManager().registerEvents(
+                        new com.etherstories.escore.listeners.TransitGateListener(this), this);
             getServer().getPluginManager().registerEvents(
                     new com.etherstories.escore.listeners.PayCommandTaxListener(this), this);
-            getServer().getPluginManager().registerEvents(
-                    new com.etherstories.escore.listeners.HotelListener(this), this);
-            getServer().getPluginManager().registerEvents(
-                    new com.etherstories.escore.listeners.EstateListener(this), this);
+            if (configManager.isHotelEnabled())
+                getServer().getPluginManager().registerEvents(
+                        new com.etherstories.escore.listeners.HotelListener(this), this);
+            if (configManager.isEstateEnabled())
+                getServer().getPluginManager().registerEvents(
+                        new com.etherstories.escore.listeners.EstateListener(this), this);
             new com.etherstories.escore.listeners.QuickShopTaxListener(this).tryRegister();
             startTasks();
             startWeb();
@@ -356,12 +369,14 @@ public class ES2UniPlugin extends JavaPlugin {
         if (skillShopManager != null) skillShopManager.save();
         stopTasks();
         stopWeb();
+        if (clientUiBridge != null) clientUiBridge.uninstall();
         getLogger().info("ES2UniPlugin disabled.");
     }
 
     public void reload() {
         reloadConfig();
         configManager.reload();
+        if (clientUiBridge != null) clientUiBridge.reload();
         kitManager.reload();
         if (weaponSaveManager != null) weaponSaveManager.reload();
         if (transitManager != null) transitManager.load();
@@ -468,6 +483,7 @@ public class ES2UniPlugin extends JavaPlugin {
 
     public ECOSTerminalGUI  getEcosTerminalGUI()  { return ecosTerminalGUI; }
     public com.etherstories.escore.gui.terminal.TerminalHub getTerminalHub() { return terminalHub; }
+    public com.etherstories.escore.gui.terminal.ClientUiBridge getClientUiBridge() { return clientUiBridge; }
     public EventListGUI     getEventListGUI()     { return eventListGUI; }
     public AdminEventGUI    getAdminEventGUI()    { return adminEventGUI; }
     public AnvilInputGUI    getAnvilInputGUI()    { return anvilInputGUI; }

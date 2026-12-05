@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "theme": {
+    "accent": "#6C8CFF",
+    "accent2": "#34D3B4",
+    "background": "#0B0F17",
+    "panel": "#121826",
+    "panel2": "#0E1420",
+    "text": "#E7EDF7",
+    "muted": "#94A3B8",
+    "danger": "#F87171",
+    "radius": 10
+  },
+  "window": {
+    "maxWidth": 760,
+    "maxHeight": 520
+  },
+  "labels": {
+    "close": "关闭",
+    "empty": "暂无内容",
+    "loading": "加载中"
+  }
+}

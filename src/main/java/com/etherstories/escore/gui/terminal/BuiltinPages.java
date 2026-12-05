@@ -28,7 +28,7 @@ final class BuiltinPages {
                 (p, s) -> social(plugin, p)));
         hub.registerPage(page("travel", "出行", "家 · 传送 · 领地",
                 (p, s) -> travel(plugin, p)));
-        hub.registerPage(page("city", "城市", "房产 · 酒店 · 市政",
+        hub.registerPage(page("city", "城市", "市政 · 展示 · 礼包",
                 (p, s) -> city(plugin, p)));
         hub.registerPage(page("play", "娱乐", "点歌 · 活动 · 特效",
                 (p, s) -> play(plugin, p)));
@@ -64,10 +64,11 @@ final class BuiltinPages {
         boolean checked = plugin.getCheckInManager().hasCheckedInToday(player.getUniqueId());
         int streak = plugin.getCheckInManager().getStreak(player.getUniqueId());
         int unread = plugin.getMailManager().unreadCount(player.getUniqueId());
-        String stay = plugin.getHotelManager() == null ? null : plugin.getHotelManager().stayLabel(player.getUniqueId());
+        String stay = plugin.getConfigManager().isHotelEnabled() && plugin.getHotelManager() != null
+                ? plugin.getHotelManager().stayLabel(player.getUniqueId()) : null;
         String pt = plugin.getPlaytimeManager().getFormatted(player);
-        String journey = plugin.getTransitManager() == null ? null
-                : plugin.getTransitManager().journeyHint(player.getUniqueId());
+        String journey = plugin.getConfigManager().isTransitEnabled() && plugin.getTransitManager() != null
+                ? plugin.getTransitManager().journeyHint(player.getUniqueId()) : null;
         List<String> h = new ArrayList<>();
         h.add(EcosStyle.BOOK_MUTED + EcosStyle.hello(player.getName()));
         h.add(EcosStyle.BOOK_INK + "签到  "
@@ -89,7 +90,8 @@ final class BuiltinPages {
         boolean checked = plugin.getCheckInManager().hasCheckedInToday(player.getUniqueId());
         int streak = plugin.getCheckInManager().getStreak(player.getUniqueId());
         int unread = plugin.getMailManager().unreadCount(player.getUniqueId());
-        String stay = plugin.getHotelManager() == null ? null : plugin.getHotelManager().stayLabel(player.getUniqueId());
+        String stay = plugin.getConfigManager().isHotelEnabled() && plugin.getHotelManager() != null
+                ? plugin.getHotelManager().stayLabel(player.getUniqueId()) : null;
 
         out.add(TerminalButton.of("checkin",
                 checked ? EcosStyle.BOOK_JIQING + "签到" : EcosStyle.BOOK_ORANGE + "签到",
@@ -174,23 +176,28 @@ final class BuiltinPages {
 
     private static List<TerminalButton> city(ES2UniPlugin plugin, Player player) {
         List<TerminalButton> out = new ArrayList<>();
-        int rooms = plugin.getEstateManager() == null ? 0
-                : plugin.getEstateManager().ownedBy(player.getUniqueId()).size();
-        int sale = plugin.getEstateManager() == null ? 0
-                : plugin.getEstateManager().listedForSale().size();
-        out.add(TerminalButton.of("estate", EcosStyle.BOOK_JIQING + "房产",
-                "我的 " + rooms + "  待售 " + sale));
-        String stay = plugin.getHotelManager() == null ? null : plugin.getHotelManager().stayLabel(player.getUniqueId());
-        int hotels = plugin.getHotelManager() == null ? 0 : plugin.getHotelManager().all().size();
-        if (stay != null) {
-            out.add(TerminalButton.of("hotel-checkout", EcosStyle.BOOK_ORANGE + "退房", stay));
-            out.add(TerminalButton.of("hotel", EcosStyle.BOOK_COBALT + "酒店", hotels + " 家"));
-        } else {
-            out.add(TerminalButton.of("hotel", EcosStyle.BOOK_COBALT + "酒店", hotels + " 家"));
+        if (plugin.getConfigManager().isEstateEnabled()) {
+            int rooms = plugin.getEstateManager() == null ? 0
+                    : plugin.getEstateManager().ownedBy(player.getUniqueId()).size();
+            int sale = plugin.getEstateManager() == null ? 0
+                    : plugin.getEstateManager().listedForSale().size();
+            out.add(TerminalButton.of("estate", EcosStyle.BOOK_JIQING + "房产",
+                    "我的 " + rooms + "  待售 " + sale));
+        }
+        if (plugin.getConfigManager().isHotelEnabled()) {
+            String stay = plugin.getHotelManager() == null ? null : plugin.getHotelManager().stayLabel(player.getUniqueId());
+            int hotels = plugin.getHotelManager() == null ? 0 : plugin.getHotelManager().all().size();
+            if (stay != null) {
+                out.add(TerminalButton.of("hotel-checkout", EcosStyle.BOOK_ORANGE + "退房", stay));
+                out.add(TerminalButton.of("hotel", EcosStyle.BOOK_COBALT + "酒店", hotels + " 家"));
+            } else {
+                out.add(TerminalButton.of("hotel", EcosStyle.BOOK_COBALT + "酒店", hotels + " 家"));
+            }
         }
         int jobs = plugin.getJobBoardManager().listActive().size();
         out.add(TerminalButton.of("municipal", EcosStyle.BOOK_COBALT + "市政",
-                "招工 · 保险 · 交通  委托 " + jobs));
+                "招工 · 保险" + (plugin.getConfigManager().isTransitEnabled() ? " · 交通" : "")
+                        + "  委托 " + jobs));
         out.add(TerminalButton.of("kit", EcosStyle.BOOK_ORANGE + "Kit", "新手包 / 礼包"));
         boolean luckyDone = !plugin.getLuckyBlockManager().canDraw(player.getUniqueId());
         int tickets = plugin.getLuckyBlockManager().getTickets(player.getUniqueId());
@@ -253,8 +260,10 @@ final class BuiltinPages {
         out.add(TerminalButton.of("adm-tax", EcosStyle.BOOK_INK + "税收",
                 "转账 " + (tax.isPayTaxEnabled() ? "开" : "关")
                         + "  箱子店 " + (tax.isQuickShopTaxEnabled() ? "开" : "关")));
-        out.add(TerminalButton.of("adm-estate", EcosStyle.BOOK_JIQING + "房产",
-                plugin.getEstateManager().all().size() + " 间"));
+        if (plugin.getConfigManager().isEstateEnabled()) {
+            out.add(TerminalButton.of("adm-estate", EcosStyle.BOOK_JIQING + "房产",
+                    plugin.getEstateManager().all().size() + " 间"));
+        }
         out.add(TerminalButton.of("adm-grant", EcosStyle.BOOK_ORANGE + "发放", "补签券 / 幸运方块"));
         out.add(TerminalButton.of("adm-skillshop", EcosStyle.BOOK_COBALT + "技能上架",
                 "在售 " + plugin.getSkillShopManager().forSale().size()));

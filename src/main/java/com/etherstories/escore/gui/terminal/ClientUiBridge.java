@@ -1,0 +1,372 @@
+package com.etherstories.escore.gui.terminal;
+
+import com.etherstories.escore.ES2UniPlugin;
+import com.etherstories.escore.utils.ColorUtil;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.messaging.PluginMessageListener;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 客户端 UI 模组桥。通道 ecso:ui 是可选的：
+ * - 没装模组的玩家永远不会进入 {@link #modPlayers}，终端继续用插件箱子界面。
+ * - 服务端不需要安装模组，只通过 Bukkit 插件消息通道通信（Arclight 已支持）。
+ * - ui-mode=plugin 时只回复 PLUGIN_ONLY，客户端不会打开自定义界面。
+ */
+public final class ClientUiBridge implements PluginMessageListener, Listener {
+
+    public static final String CHANNEL = "ecos:ui";
+    private static final Gson GSON = new Gson();
+    private static final int MAX_PACKET = 30000;
+    private static final int DEF_CHUNK = 12000; // base64 字符数
+
+    private final ES2UniPlugin plugin;
+    private final Set<UUID> modPlayers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> failedPlayers = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, long[]> actionWindow = new ConcurrentHashMap<>();
+
+    private boolean installed;
+    private JsonObject definition = new JsonObject();
+    private byte[] definitionBytes = new byte[0];
+    private String version = "";
+
+    public ClientUiBridge(ES2UniPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public void install() {
+        if (!plugin.getConfigManager().isClientUiEnabled()) {
+            plugin.getLogger().info("客户端 UI 通道已关闭（terminal.client-ui.enabled=false）");
+            return;
+        }
+        loadDefinition();
+        Bukkit.getMessenger().registerIncomingPluginChannel(plugin, CHANNEL, this);
+        Bukkit.getMessenger().registerOutgoingPluginChannel(plugin, CHANNEL);
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+        installed = true;
+        plugin.getLogger().info("客户端 UI 通道已注册: " + CHANNEL + "  uiVersion=" + version);
+    }
+
+    public void uninstall() {
+        if (!installed) return;
+        try { Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, CHANNEL, this); } catch (Throwable ignored) {}
+        try { Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, CHANNEL); } catch (Throwable ignored) {}
+        installed = false;
+    }
+
+    public void reload() {
+        if (!installed) return;
+        loadDefinition();
+        boolean useClient = plugin.getConfigManager().isClientUiEnabled() && isAutoMode();
+        for (UUID id : modPlayers) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null || !p.isOnline()) continue;
+            if (useClient) sendDefinition(p);
+            else closeScreen(p);
+        }
+    }
+
+    public boolean isAvailable() {
+        return installed;
+    }
+
+    public String version() {
+        return version;
+    }
+
+    private boolean isAutoMode() {
+        return "auto".equals(plugin.getConfigManager().getTerminalUiMode());
+    }
+
+    /** 该玩家本次会话是否使用客户端 UI。 */
+    public boolean useClientUi(Player player) {
+        return installed
+                && plugin.getConfigManager().isClientUiEnabled()
+                && player != null
+                && isAutoMode()
+                && modPlayers.contains(player.getUniqueId())
+                && !failedPlayers.contains(player.getUniqueId());
+    }
+
+    public int modPlayerCount() {
+        return modPlayers.size();
+    }
+
+    public boolean knowsMod(Player player) {
+        return player != null && modPlayers.contains(player.getUniqueId());
+    }
+
+    // ── 通道收发 ──────────────────────────────────────────────────────────────
+
+    @Override
+    public void onPluginMessageReceived(String channel, Player player, byte[] message) {
+        if (!CHANNEL.equals(channel) || message == null || message.length == 0) return;
+        if (message.length > MAX_PACKET) return;
+        if (!Bukkit.isPrimaryThread()) {
+            Bukkit.getScheduler().runTask(plugin,
+                    () -> onPluginMessageReceived(channel, player, message));
+            return;
+        }
+        JsonObject msg;
+        try {
+            msg = JsonParser.parseString(new String(message, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (Throwable t) {
+            return;
+        }
+        String type = str(msg, "t");
+        switch (type) {
+            case "HELLO" -> handleHello(player, msg);
+            case "ACTION" -> handleAction(player, msg);
+            case "FAILED" -> {
+                failedPlayers.add(player.getUniqueId());
+                plugin.getLogger().warning("客户端 UI 报错，玩家 " + player.getName() + " 回退箱子界面: "
+                        + str(msg, "reason"));
+            }
+            default -> { }
+        }
+    }
+
+    private void handleHello(Player player, JsonObject msg) {
+        int protocol = msg.has("protocol") ? msg.get("protocol").getAsInt() : 0;
+        String clientVersion = str(msg, "uiVersion");
+        plugin.getLogger().info("客户端 UI 握手: " + player.getName()
+                + " protocol=" + protocol + " uiVersion=" + (clientVersion.isBlank() ? "(空)" : clientVersion));
+        if (protocol != plugin.getConfigManager().getClientUiProtocol()) {
+            send(player, hello(false, "协议版本不匹配，请更新客户端 UI 模组"));
+            return;
+        }
+        if (!plugin.getConfigManager().isClientUiEnabled()) {
+            send(player, hello(false, null));
+            return;
+        }
+        modPlayers.add(player.getUniqueId());
+        failedPlayers.remove(player.getUniqueId());
+        boolean auto = isAutoMode();
+        send(player, hello(auto, null));
+        if (auto && !version.equals(clientVersion)) sendDefinition(player);
+    }
+
+    private JsonObject hello(boolean auto, String error) {
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "HELLO_OK");
+        o.addProperty("mode", auto ? "auto" : "plugin");
+        o.addProperty("protocol", plugin.getConfigManager().getClientUiProtocol());
+        o.addProperty("uiVersion", version);
+        o.addProperty("needDef", auto);
+        if (error != null) o.addProperty("error", error);
+        return o;
+    }
+
+    private void handleAction(Player player, JsonObject msg) {
+        if (!modPlayers.contains(player.getUniqueId())) return;
+        if (!allowAction(player)) return;
+        String action = str(msg, "action");
+        String raw = str(msg, "raw");
+        if (action.isBlank() || action.length() > 64 || raw.length() > 256) return;
+        TerminalHub hub = plugin.getTerminalHub();
+        if (hub == null) return;
+        try {
+            hub.click(player, action, raw);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("客户端 UI 动作失败 " + player.getName() + " / " + action + ": " + t);
+        }
+    }
+
+    private boolean allowAction(Player player) {
+        long now = System.currentTimeMillis();
+        long[] win = actionWindow.computeIfAbsent(player.getUniqueId(), id -> new long[]{now, 0});
+        synchronized (win) {
+            if (now - win[0] > 1000) {
+                win[0] = now;
+                win[1] = 0;
+            }
+            if (win[1] >= 12) return false;
+            win[1]++;
+            return true;
+        }
+    }
+
+    // ── 下发 ─────────────────────────────────────────────────────────────────
+
+    public void openScreen(Player player, TerminalSession session) {
+        send(player, buildScreen(player, session));
+    }
+
+    public void refreshScreen(Player player, TerminalSession session) {
+        send(player, buildScreen(player, session));
+    }
+
+    public void closeScreen(Player player) {
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "CLOSE");
+        send(player, o);
+    }
+
+    private JsonObject buildScreen(Player player, TerminalSession session) {
+        TerminalHub hub = plugin.getTerminalHub();
+        TerminalPage page = hub == null || session == null ? null : hub.page(session.pageId());
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "SCREEN");
+        o.addProperty("page", session == null || session.pageId() == null ? "" : session.pageId());
+        o.addProperty("title", page == null ? "ECOS" : plain(page.label()));
+
+        List<String> header = page == null ? List.of() : page.header(player, session);
+        List<String> text = new ArrayList<>();
+        for (String line : header) {
+            String p = plain(line);
+            if (!p.isBlank()) text.add(p);
+        }
+        if (!text.isEmpty()) o.addProperty("subtitle", text.remove(0));
+
+        JsonArray textArr = new JsonArray();
+        for (String line : text) textArr.add(line);
+        o.add("text", textArr);
+
+        JsonArray tabs = new JsonArray();
+        if (hub != null) {
+            for (TerminalPage tab : hub.visiblePages(player)) {
+                JsonObject t = new JsonObject();
+                t.addProperty("id", tab.id());
+                t.addProperty("label", plain(tab.label()));
+                t.addProperty("active", tab.id().equals(session == null ? null : session.pageId()));
+                tabs.add(t);
+            }
+        }
+        o.add("tabs", tabs);
+
+        JsonArray buttons = new JsonArray();
+        if (page != null) {
+            for (TerminalButton button : page.buttons(player, session)) {
+                JsonObject b = new JsonObject();
+                b.addProperty("label", plain(button.label()));
+                b.addProperty("hint", plain(button.hover()));
+                b.addProperty("action", button.id());
+                b.addProperty("raw", button.raw() == null ? "" : button.raw());
+                buttons.add(b);
+            }
+        }
+        o.add("buttons", buttons);
+        return o;
+    }
+
+    private void sendDefinition(Player player) {
+        if (definitionBytes.length == 0) return;
+        String transfer = UUID.randomUUID().toString();
+        String b64 = Base64.getEncoder().encodeToString(definitionBytes);
+        int total = Math.max(1, (b64.length() + DEF_CHUNK - 1) / DEF_CHUNK);
+        JsonObject begin = new JsonObject();
+        begin.addProperty("t", "DEF_BEGIN");
+        begin.addProperty("transfer", transfer);
+        begin.addProperty("total", total);
+        begin.addProperty("version", version);
+        send(player, begin);
+        for (int i = 0; i < total; i++) {
+            int from = i * DEF_CHUNK;
+            int to = Math.min(b64.length(), from + DEF_CHUNK);
+            JsonObject chunk = new JsonObject();
+            chunk.addProperty("t", "DEF_CHUNK");
+            chunk.addProperty("transfer", transfer);
+            chunk.addProperty("i", i);
+            chunk.addProperty("data", b64.substring(from, to));
+            send(player, chunk);
+        }
+        JsonObject end = new JsonObject();
+        end.addProperty("t", "DEF_END");
+        end.addProperty("transfer", transfer);
+        send(player, end);
+    }
+
+    private void send(Player player, JsonObject payload) {
+        if (player == null || !player.isOnline()) return;
+        byte[] bytes = GSON.toJson(payload).getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_PACKET) {
+            plugin.getLogger().warning("客户端 UI 包过大，已丢弃: " + bytes.length + "B");
+            return;
+        }
+        try {
+            player.sendPluginMessage(plugin, CHANNEL, bytes);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("发送客户端 UI 包失败: " + t);
+        }
+    }
+
+    // ── 定义文件与版本 ───────────────────────────────────────────────────────
+
+    private void loadDefinition() {
+        File file = new File(plugin.getDataFolder(), "ui.json");
+        if (!file.exists()) {
+            try {
+                plugin.saveResource("ui.json", false);
+            } catch (Throwable ignored) {}
+        }
+        try {
+            definitionBytes = Files.readAllBytes(file.toPath());
+            definition = JsonParser.parseString(new String(definitionBytes, StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            version = sha256(definitionBytes);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("读取 ui.json 失败，使用内置默认值: " + t);
+            definition = new JsonObject();
+            definitionBytes = GSON.toJson(definition).getBytes(StandardCharsets.UTF_8);
+            version = "default";
+        }
+    }
+
+    public JsonObject definition() {
+        return definition;
+    }
+
+    private static String sha256(byte[] data) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(data);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8; i++) sb.append(String.format("%02x", hash[i]));
+            return sb.toString();
+        } catch (Throwable t) {
+            return "0";
+        }
+    }
+
+    private static String str(JsonObject o, String key) {
+        try {
+            return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : "";
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String plain(String raw) {
+        if (raw == null) return "";
+        String colored = ColorUtil.colorize(raw);
+        String stripped = ChatColor.stripColor(colored);
+        return stripped == null ? "" : stripped.trim();
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        modPlayers.remove(id);
+        failedPlayers.remove(id);
+        actionWindow.remove(id);
+    }
+}

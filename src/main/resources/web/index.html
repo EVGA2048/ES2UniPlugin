@@ -346,6 +346,122 @@ main{min-width:0}
   .life{grid-template-columns:1fr 1fr 1fr}
 }
 
+/* ============ 2026 现代界面覆盖层 ============ */
+:root{
+  --m-bg:#F3F5FA;--m-panel:rgba(255,255,255,.84);--m-solid:#FFFFFF;
+  --m-line:rgba(15,23,42,.09);--m-ink:#0F172A;--m-dim:#64748B;
+  --m-brand:#4F6BFF;--m-brand2:#16C2A3;--m-soft:rgba(79,107,255,.10);
+  --m-radius:18px;--m-shadow:0 10px 30px rgba(15,23,42,.07);
+  --cobalt:#4F6BFF;--deep:#0F172A;--jiqing:#16A394;--ice:#EEF1F8;--paper:#F3F5FA;
+  --white:#FFFFFF;--gray:rgba(15,23,42,.10);--ink:#0F172A;--dim:#64748B;--lamp:0px;
+  --face:#25324D;--on:#FFFFFF;--mist:#CDD6E6;--tape:#0F172A;
+  --shade:rgba(15,23,42,.07);--shade-sm:rgba(15,23,42,.05);--list:rgba(255,255,255,.62);
+}
+html[data-theme=night]{
+  --m-bg:#070B12;--m-panel:rgba(17,24,39,.74);--m-solid:#111827;
+  --m-line:rgba(148,163,184,.16);--m-ink:#E7EDF7;--m-dim:#94A3B8;
+  --m-brand:#6C8CFF;--m-brand2:#34D3B4;--m-soft:rgba(108,140,255,.16);
+  --m-shadow:0 16px 40px rgba(0,0,0,.45);
+  --cobalt:#6C8CFF;--deep:#E7EDF7;--jiqing:#34D3B4;--ice:#182234;--paper:#070B12;
+  --white:#111827;--gray:rgba(148,163,184,.16);--ink:#E7EDF7;--dim:#94A3B8;--lamp:0px;
+  --face:#DCE6FF;--on:#FFFFFF;--mist:#3A4A63;--tape:#0B1220;
+  --shade:rgba(0,0,0,.35);--shade-sm:rgba(0,0,0,.25);--list:rgba(17,24,39,.55);
+}
+html{background:
+  radial-gradient(1000px 620px at 12% -12%,color-mix(in srgb,var(--m-brand) 15%,transparent),transparent 62%),
+  radial-gradient(820px 520px at 102% -4%,color-mix(in srgb,var(--m-brand2) 11%,transparent),transparent 58%),
+  var(--m-bg)}
+body{font:14.5px/1.55 var(--sans);letter-spacing:0}
+body:before{height:3px;background:linear-gradient(90deg,var(--m-brand),var(--m-brand2))}
+body:after{display:none}
+.sky{opacity:.55}
+.shell{max-width:1560px;margin:0 auto;padding:20px clamp(14px,3vw,42px) 56px}
+.top{border-bottom:1px solid var(--m-line);padding:12px 16px;margin-bottom:22px;
+  background:var(--m-panel);backdrop-filter:blur(18px) saturate(1.2);
+  border-radius:var(--m-radius);box-shadow:var(--m-shadow);position:sticky;top:12px;z-index:6;
+  align-items:center}
+.top:after{display:none}
+.mark{border-radius:10px;background:linear-gradient(135deg,var(--m-brand),var(--m-brand2));
+  box-shadow:none;animation:none}
+.brand b{font:600 15px/1.2 var(--sans);letter-spacing:.08em;color:var(--m-ink)}
+.key{appearance:none;border-radius:10px;background:var(--m-soft);color:var(--m-ink);
+  box-shadow:none;border:1px solid transparent;font-weight:500;letter-spacing:.02em;
+  padding:10px 15px;transition:transform .16s,background .16s,box-shadow .16s}
+.key:hover{background:color-mix(in srgb,var(--m-brand) 18%,transparent);transform:translateY(-1px)}
+.key.on{background:linear-gradient(135deg,var(--m-brand),color-mix(in srgb,var(--m-brand2) 55%,var(--m-brand)));
+  color:#fff;box-shadow:0 6px 18px color-mix(in srgb,var(--m-brand) 34%,transparent)}
+.tape{border:1px solid var(--m-line);background:var(--m-panel);border-radius:12px;
+  padding:8px 12px;margin:0 0 18px;box-shadow:var(--m-shadow)}
+.nav{gap:4px;padding:8px;background:var(--m-panel);border:1px solid var(--m-line);
+  border-radius:var(--m-radius);box-shadow:var(--m-shadow);backdrop-filter:blur(16px)}
+.nav button{border-radius:10px;color:var(--m-dim);font-weight:500;padding:12px 14px 12px 40px}
+.nav button:before{color:var(--m-brand);opacity:.75}
+.nav button:hover{color:var(--m-ink);box-shadow:none;background:var(--m-soft)}
+.nav button.on{background:var(--m-soft);color:var(--m-ink);box-shadow:inset 3px 0 0 var(--m-brand)}
+.nav button.on:before{color:var(--m-brand);opacity:1}
+main section{animation:fadein .32s ease both}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.panel,.home2 .col,.stat,#ops{background:var(--m-panel);border:1px solid var(--m-line);
+  border-radius:var(--m-radius);box-shadow:var(--m-shadow);backdrop-filter:blur(16px)}
+.panel{padding:20px}
+.stat{border-left:0;padding:16px;position:relative;overflow:hidden}
+.stat:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;
+  background:linear-gradient(180deg,var(--m-brand),var(--m-brand2))}
+.stat.hit{transition:transform .18s,box-shadow .18s}
+.stat.hit:hover{box-shadow:var(--m-shadow);transform:translateY(-2px)}
+.stat b{color:var(--m-dim);letter-spacing:.1em}
+.stat em{color:var(--m-ink);font-weight:650}
+.hero{border-bottom:1px solid var(--m-line);padding-bottom:14px}
+.hero h1{font-weight:650;color:var(--m-ink)}
+.pill{border-left:0;border-radius:999px;background:var(--m-soft);color:var(--m-brand);
+  padding:8px 14px;font-weight:500}
+.pill.live{background:linear-gradient(135deg,var(--m-brand),var(--m-brand2));color:#fff}
+.list{background:transparent;border:1px solid var(--m-line);border-radius:12px}
+.row{border-bottom:1px solid var(--m-line);padding:11px 13px}
+.row:last-child{border:0}
+.row.hit:hover,.row.song:hover{background:var(--m-soft)}
+input,textarea{border-radius:10px;background:var(--m-solid);border:1px solid var(--m-line);
+  letter-spacing:0;transition:border-color .16s,box-shadow .16s}
+input:focus,textarea:focus{outline:none;border-color:var(--m-brand);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--m-brand) 20%,transparent)}
+.cap{color:var(--m-dim);letter-spacing:.12em}
+.cap:before{background:var(--m-brand);border-radius:2px}
+.rail{color:var(--m-brand);letter-spacing:.14em}
+.rail:after{background:var(--m-line)}
+.cal i{border-radius:8px;background:color-mix(in srgb,var(--m-brand) 8%,transparent)}
+.cal i.on{background:linear-gradient(135deg,var(--m-brand),var(--m-brand2));color:#fff}
+.cal i.today{box-shadow:inset 0 0 0 2px var(--m-brand2)}
+.cal i.mk:hover{background:color-mix(in srgb,var(--m-brand) 20%,transparent)}
+.stage,.cover{border-radius:12px;box-shadow:none;border:1px solid var(--m-line)}
+.stay{color:var(--m-ink)}
+#toast{border-radius:999px;background:var(--m-ink);color:var(--m-bg);
+  box-shadow:var(--m-shadow);padding:10px 18px;font-weight:500}
+.modal{background:rgba(7,11,18,.55);backdrop-filter:blur(6px)}
+.modal .panel{background:var(--m-solid)}
+.card,.drop{background:var(--m-solid);border-radius:var(--m-radius);box-shadow:var(--m-shadow);border:1px solid var(--m-line)}
+.foot{border-top:1px solid var(--m-line);margin-top:36px;padding-top:16px;color:var(--m-dim)}
+.hero p code{background:var(--m-soft);border-radius:6px;padding:2px 6px}
+@media (min-width:860px){
+  .desk.live{grid-template-columns:200px minmax(0,1fr);gap:24px}
+  .nav{position:sticky;top:92px}
+  .nav button{width:100%}
+}
+@media (max-width:859px){
+  .top{position:static}
+  .nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 16px}
+  .nav button{padding:11px 8px 11px 26px;font-size:10px}
+  .nav button:before{left:8px}
+}
+@media (max-width:640px){
+  .top{flex-wrap:wrap;gap:10px}
+  .brand{width:100%}
+  .tools{flex-wrap:wrap;width:100%;justify-content:flex-start;gap:8px}
+  .tools .here,.tools .folio{font-size:10px}
+  .clock{margin-left:auto}
+  .tape{margin-top:2px}
+  .grid.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .modal .panel{max-width:100%}
+}
 </style></head><body>
 <div class=sky id=sky aria-hidden=true>
   <div class=aurora></div>
@@ -425,7 +541,7 @@ main{min-width:0}
             <button class=key type=button id=statusClr>清除</button>
           </div>
         </form>
-        <p id=stay class=hidden></p>
+        <p id=stay class=hidden data-feature=hotel></p>
         <p id=reqHint class="hint hidden" data-go=life data-tab=social></p>
       </div>
     </div>
@@ -500,7 +616,7 @@ main{min-width:0}
     <div class=stat><b>余额</b><em id=lifeBal>--</em></div>
     <div class=stat><b>签到</b><em id=lifeChk>--</em></div>
     <div class=stat><b>补签券</b><em id=lifeMk>0</em></div>
-    <div class="stat hit" data-go=city><b>住宿</b><em id=lifeStay>--</em></div>
+    <div class="stat hit" data-go=city data-feature=hotel><b>住宿</b><em id=lifeStay>--</em></div>
   </div>
   <div class=tabs id=lifeTabs>
     <button class="key on" type=button data-tab=day>日常</button>
@@ -600,7 +716,7 @@ main{min-width:0}
       <div class=cap>交易榜</div>
       <div class=list id=tradeBox></div>
     </div>
-    <div class=col>
+    <div class=col data-feature=transit>
       <div class=cap>乘车榜</div>
       <div class=list id=rideBox></div>
     </div>
@@ -611,11 +727,11 @@ main{min-width:0}
   <div class=hero>
     <div>
       <h1>城市</h1>
-      <p>先看住宿与房产，市政次之。购买与领取仍请回到游戏里确认。</p>
+      <p>城市服务与公共资源。购买与领取仍请回到游戏里确认。</p>
     </div>
     <div class=pill id=cityPill>未入住</div>
   </div>
-  <div class=band>
+  <div class=band data-feature=hotel>
     <div class=rail>住宿</div>
     <div class="grid home2 city lead">
       <div class="col lead">
@@ -626,6 +742,11 @@ main{min-width:0}
           <button class="key on hidden" type=button id=hotelOut>办理退房</button>
         </div>
       </div>
+    </div>
+  </div>
+  <div class=band data-feature=transit>
+    <div class=rail>线路</div>
+    <div class="grid home2 city lead">
       <div class=col>
         <div class=cap>路线</div>
         <p class=hint id=rideHint></p>
@@ -641,7 +762,7 @@ main{min-width:0}
       </div>
     </div>
   </div>
-  <div class=band>
+  <div class=band data-feature=estate>
     <div class=rail>房产</div>
     <div class="grid home2 life">
       <div class=col>
@@ -1270,6 +1391,14 @@ function showLifeTab(tab){
 }
 function paintLife(d){
   taxOn=!!d.taxOn; taxRate=+d.taxRate||0;
+  const feat=d.feat||{};
+  document.querySelectorAll('[data-feature]').forEach(el=>{
+    if(el.id==='stay')return;
+    const f=el.getAttribute('data-feature');
+    el.classList.toggle('hidden',feat[f]===false);
+  });
+  const stayEl=$('#stay');
+  if(stayEl&&feat.hotel===false) stayEl.classList.add('hidden');
   $('#lifeBal').textContent=d.balance||'--';
   $('#lifeChk').textContent=d.checked?('已签 · 连签 '+(d.streak||0)+' 日'):'今日尚未签到';
   $('#lifeMk').textContent=d.makeup??0;

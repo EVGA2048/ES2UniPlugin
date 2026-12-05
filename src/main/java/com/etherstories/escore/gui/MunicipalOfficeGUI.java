@@ -46,13 +46,15 @@ public class MunicipalOfficeGUI {
                 List.of(bak == null ? " &8尚无备份" : " &7最近 &f" + bak.timeLabel(),
                         "", EcosStyle.COBALT + "▸ 打开")));
 
-        int lines = plugin.getTransitManager() == null ? 0 : plugin.getTransitManager().allLines().size();
-        String ride = plugin.getTransitManager() == null ? null
-                : plugin.getTransitManager().journeyHint(player.getUniqueId());
-        inv.setItem(SLOT_TRANSIT, ECOSTerminalGUI.item(Material.POWERED_RAIL, EcosStyle.COBALT + "交通",
-                List.of(" &7线路 &f" + lines,
-                        ride == null ? " &8当前无行程" : " " + EcosStyle.JIQING + ride,
-                        "", EcosStyle.COBALT + "▸ 打开")));
+        if (plugin.getConfigManager().isTransitEnabled()) {
+            int lines = plugin.getTransitManager() == null ? 0 : plugin.getTransitManager().allLines().size();
+            String ride = plugin.getTransitManager() == null ? null
+                    : plugin.getTransitManager().journeyHint(player.getUniqueId());
+            inv.setItem(SLOT_TRANSIT, ECOSTerminalGUI.item(Material.POWERED_RAIL, EcosStyle.COBALT + "交通",
+                    List.of(" &7线路 &f" + lines,
+                            ride == null ? " &8当前无行程" : " " + EcosStyle.JIQING + ride,
+                            "", EcosStyle.COBALT + "▸ 打开")));
+        }
 
         if (player.hasPermission("es2uni.admin")) {
             inv.setItem(SLOT_PVE, ECOSTerminalGUI.item(Material.BLAZE_ROD, "&cPVE 棒",

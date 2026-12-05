@@ -352,7 +352,8 @@ public class EcosWebServer {
         String bal = "";
         if (plugin.getVaultHook() != null && plugin.getVaultHook().isEnabled())
             bal = plugin.getVaultHook().format(plugin.getVaultHook().getBalance(Bukkit.getOfflinePlayer(u)));
-        String stay = plugin.getHotelManager() == null ? "" : nz(plugin.getHotelManager().stayLabel(u));
+        String stay = plugin.getHotelManager() == null || !plugin.getConfigManager().isHotelEnabled()
+                ? "" : nz(plugin.getHotelManager().stayLabel(u));
         sb.append("{\"ok\":true,\"checked\":").append(checked)
                 .append(",\"streak\":").append(streak)
                 .append(",\"makeup\":").append(mk)
@@ -369,10 +370,16 @@ public class EcosWebServer {
                         ? 0 : plugin.getTaxManager().getPayTaxRate())
                 .append(",\"recycle\":").append(plugin.getRecycleBinManager() == null
                         ? 0 : plugin.getRecycleBinManager().countFor(u))
-                .append(",\"rideHint\":\"").append(esc(plugin.getTransitManager() == null
-                        ? "" : nz(plugin.getTransitManager().journeyHint(u)))).append('"')
+                .append(",\"rideHint\":\"").append(esc(
+                        plugin.getTransitManager() == null || !plugin.getConfigManager().isTransitEnabled()
+                                ? "" : nz(plugin.getTransitManager().journeyHint(u)))).append('"')
                 .append(",\"tap\":").append(plugin.getTransitManager() != null
-                        && plugin.getTransitManager().isTapPay(u));
+                        && plugin.getConfigManager().isTransitEnabled()
+                        && plugin.getTransitManager().isTapPay(u))
+                .append(",\"feat\":{\"estate\":").append(plugin.getConfigManager().isEstateEnabled())
+                .append(",\"hotel\":").append(plugin.getConfigManager().isHotelEnabled())
+                .append(",\"transit\":").append(plugin.getConfigManager().isTransitEnabled())
+                .append("}");
         sb.append(",\"mail\":[");
         var box = plugin.getMailManager() == null ? List.<com.etherstories.escore.managers.MailManager.Mail>of()
                 : plugin.getMailManager().getMails(u);
@@ -487,7 +494,7 @@ public class EcosWebServer {
             }
         }
         sb.append("],\"rides\":[");
-        if (plugin.getTransitManager() != null) {
+        if (plugin.getTransitManager() != null && plugin.getConfigManager().isTransitEnabled()) {
             int ri = 0;
             for (var e : plugin.getTransitManager().topRiders(10)) {
                 if (ri++ > 0) sb.append(',');
@@ -536,7 +543,7 @@ public class EcosWebServer {
                 + ",\"kind\":\"" + esc(cover.kind())
                 + "\",\"place\":\"" + esc(cover.place()) + "\"}");
         sb.append(",\"histRide\":[");
-        if (plugin.getTransitManager() != null) {
+        if (plugin.getTransitManager() != null && plugin.getConfigManager().isTransitEnabled()) {
             int hi = 0;
             for (var r : plugin.getTransitManager().ridesOf(u)) {
                 if (hi++ >= 12) break;
@@ -547,7 +554,7 @@ public class EcosWebServer {
             }
         }
         sb.append("],\"stops\":[");
-        if (plugin.getTransitManager() != null) {
+        if (plugin.getTransitManager() != null && plugin.getConfigManager().isTransitEnabled()) {
             int si = 0;
             for (var st : plugin.getTransitManager().allStations()) {
                 if (si++ > 0) sb.append(',');
@@ -556,7 +563,7 @@ public class EcosWebServer {
             }
         }
         sb.append("],\"homes\":[");
-        if (plugin.getEstateManager() != null) {
+        if (plugin.getEstateManager() != null && plugin.getConfigManager().isEstateEnabled()) {
             int ei = 0;
             for (var e : plugin.getEstateManager().ownedBy(u)) {
                 if (ei++ > 0) sb.append(',');
@@ -567,7 +574,7 @@ public class EcosWebServer {
             }
         }
         sb.append("],\"sale\":[");
-        if (plugin.getEstateManager() != null) {
+        if (plugin.getEstateManager() != null && plugin.getConfigManager().isEstateEnabled()) {
             int si = 0;
             for (var e : plugin.getEstateManager().listedForSale()) {
                 if (si++ >= 20) break;
@@ -851,6 +858,8 @@ public class EcosWebServer {
                 yield ok(true, r.get() ? "已公开" : "已隐藏");
             }
             case "route" -> {
+                if (!plugin.getConfigManager().isTransitEnabled())
+                    yield "{\"ok\":false,\"error\":\"轨道交通功能已关闭\"}";
                 if (plugin.getTransitManager() == null) yield "{\"ok\":false,\"error\":\"交通不可用\"}";
                 String from = stationId(name), to = stationId(text);
                 if (from.isBlank() || to.isBlank()) yield "{\"ok\":false,\"error\":\"请写下起点和终点\"}";
@@ -862,6 +871,8 @@ public class EcosWebServer {
                 yield "{\"ok\":true,\"msg\":\"" + esc(money(path.fare()) + " · " + hops) + "\"}";
             }
             case "hotel.out" -> {
+                if (!plugin.getConfigManager().isHotelEnabled())
+                    yield "{\"ok\":false,\"error\":\"酒店功能已关闭\"}";
                 if (plugin.getHotelManager() == null) yield "{\"ok\":false,\"error\":\"酒店不可用\"}";
                 Player p = Bukkit.getPlayer(u);
                 if (p == null || !p.isOnline()) yield "{\"ok\":false,\"error\":\"请先进入游戏再办理退房\"}";
@@ -1362,6 +1373,7 @@ public class EcosWebServer {
                 .append(",\"status\":\"").append(esc(status)).append("\"")
                 .append(",\"balance\":\"").append(esc(bal)).append("\"")
                 .append(",\"stay\":\"").append(esc(s == null || plugin.getHotelManager() == null
+                        || !plugin.getConfigManager().isHotelEnabled()
                         ? "" : nz(plugin.getHotelManager().stayLabel(s.uuid())))).append('"')
                 .append(",\"makeup\":").append(s == null || plugin.getCheckInManager() == null
                         ? 0 : plugin.getCheckInManager().getMakeupTickets(s.uuid()))

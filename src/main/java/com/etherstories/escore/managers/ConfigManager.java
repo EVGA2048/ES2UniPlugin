@@ -21,7 +21,7 @@ import java.util.Set;
 public class ConfigManager {
 
     /** 与 config.yml 中 config-version 保持一致，每次新增配置项时 +1 */
-    private static final int CURRENT_VERSION = 40;
+    private static final int CURRENT_VERSION = 43;
 
     private final ES2UniPlugin plugin;
     private YamlConfiguration jarDefaults;
@@ -397,6 +397,37 @@ public class ConfigManager {
 
     public boolean isAfkEnabled() {
         return plugin.getConfig().getBoolean("afk.enabled", true);
+    }
+
+    // ── 房产 / 酒店 / 轨道交通 功能开关 ─────────────────────────────────────
+
+    /** 房产（地产）总开关；关闭后数据保留，仅停用入口与监听。 */
+    public boolean isEstateEnabled() {
+        return plugin.getConfig().getBoolean("estate.enabled", false);
+    }
+
+    /** 酒店依赖房产；房产关闭时酒店自动停用。 */
+    public boolean isHotelEnabled() {
+        return isEstateEnabled() && plugin.getConfig().getBoolean("hotel.enabled", false);
+    }
+
+    /** 轨道交通总开关；关闭后数据保留，仅停用入口与监听。 */
+    public boolean isTransitEnabled() {
+        return plugin.getConfig().getBoolean("transit.enabled", false);
+    }
+
+    /** auto = 有客户端 UI 模组就用；plugin = 强制插件箱子界面。 */
+    public String getTerminalUiMode() {
+        String mode = plugin.getConfig().getString("terminal.ui-mode", "auto");
+        return mode == null ? "auto" : mode.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public boolean isClientUiEnabled() {
+        return plugin.getConfig().getBoolean("terminal.client-ui.enabled", true);
+    }
+
+    public int getClientUiProtocol() {
+        return plugin.getConfig().getInt("terminal.client-ui.protocol", 1);
     }
 
     public long getAfkTimeoutMillis() {
