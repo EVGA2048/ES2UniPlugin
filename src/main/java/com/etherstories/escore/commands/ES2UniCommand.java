@@ -95,6 +95,18 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(ColorUtil.colorize(plugin.getConfigManager().getReloadMessage()));
             }
 
+            case "uireload" -> {
+                if (!sender.hasPermission("es2uni.admin")) { noPerms(sender); return true; }
+                var bridge = plugin.getClientUiBridge();
+                if (bridge == null || !bridge.isAvailable()) {
+                    sender.sendMessage("[ECOS] 客户端界面通道未启用");
+                    return true;
+                }
+                boolean loaded = bridge.reload();
+                sender.sendMessage("[ECOS] " + (loaded ? "界面定义已下发" : "界面定义读取失败，保留上次有效版本")
+                        + " · " + bridge.version());
+            }
+
             case "audit" -> {
                 if (!sender.hasPermission("es2uni.admin")) { noPerms(sender); return true; }
                 if (!plugin.getAuditLogManager().isEnabled()) {
@@ -2814,7 +2826,7 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
                     "notice", "notices", "leaderboard", "lb", "top",
                     "checkin", "death", "deaths", "status", "r", "reply",
                     "wp", "waypoint", "estate", "hotel", "territory", "aura", "particle", "particles", "kit", "music",
-                    "reload", "broadcast", "give", "claim", "tpsalert", "admin",
+                    "reload", "uireload", "broadcast", "give", "claim", "tpsalert", "admin",
                     "region", "weapon", "skill", "skillshop", "kitadmin", "kits",
                     "audit", "tradereport", "taxreport", "reports", "report",
                     "showcase", "machine", "lucky", "guide", "newbie",

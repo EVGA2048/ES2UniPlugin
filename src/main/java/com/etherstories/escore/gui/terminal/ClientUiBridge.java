@@ -27,7 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 客户端 UI 模组桥。通道 ecso:ui 是可选的：
+ * 客户端 UI 模组桥。通道 ecos:ui 是可选的：
  * - 没装模组的玩家永远不会进入 {@link #modPlayers}，终端继续用插件箱子界面。
  * - 服务端不需要安装模组，只通过 Bukkit 插件消息通道通信（Arclight 已支持）。
  * - ui-mode=plugin 时只回复 PLUGIN_ONLY，客户端不会打开自定义界面。
@@ -37,6 +37,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     public static final String CHANNEL = "ecos:ui";
     private static final Gson GSON = new Gson();
     private static final int MAX_PACKET = 30000;
+    private static final int MAX_DEFINITION = 500_000;
     private static final int DEF_CHUNK = 12000; // base64 字符数
 
     private final ES2UniPlugin plugin;
@@ -73,16 +74,23 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         installed = false;
     }
 
-    public void reload() {
-        if (!installed) return;
-        loadDefinition();
+    public boolean reload() {
+        if (!installed) return false;
+        boolean loaded = loadDefinition();
         boolean useClient = plugin.getConfigManager().isClientUiEnabled() && isAutoMode();
         for (UUID id : modPlayers) {
             Player p = Bukkit.getPlayer(id);
             if (p == null || !p.isOnline()) continue;
-            if (useClient) sendDefinition(p);
-            else closeScreen(p);
+            if (useClient && !failedPlayers.contains(id)) {
+                send(p, hello(true, null));
+                sendDefinition(p);
+            }
+            else {
+                send(p, hello(false, null));
+                closeScreen(p);
+            }
         }
+        return loaded;
     }
 
     public boolean isAvailable() {
@@ -137,9 +145,12 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             case "HELLO" -> handleHello(player, msg);
             case "ACTION" -> handleAction(player, msg);
             case "FAILED" -> {
-                failedPlayers.add(player.getUniqueId());
+                if (!modPlayers.contains(player.getUniqueId())) return;
+                if (!failedPlayers.add(player.getUniqueId())) return;
                 plugin.getLogger().warning("客户端 UI 报错，玩家 " + player.getName() + " 回退箱子界面: "
                         + str(msg, "reason"));
+                TerminalHub hub = plugin.getTerminalHub();
+                if (hub != null && hub.session(player) != null) hub.refresh(player);
             }
             default -> { }
         }
@@ -177,13 +188,13 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     }
 
     private void handleAction(Player player, JsonObject msg) {
-        if (!modPlayers.contains(player.getUniqueId())) return;
+        if (!useClientUi(player)) return;
         if (!allowAction(player)) return;
         String action = str(msg, "action");
         String raw = str(msg, "raw");
         if (action.isBlank() || action.length() > 64 || raw.length() > 256) return;
         TerminalHub hub = plugin.getTerminalHub();
-        if (hub == null) return;
+        if (hub == null || hub.session(player) == null) return;
         try {
             hub.click(player, action, raw);
         } catch (Throwable t) {
@@ -311,7 +322,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
 
     // ── 定义文件与版本 ───────────────────────────────────────────────────────
 
-    private void loadDefinition() {
+    private boolean loadDefinition() {
         File file = new File(plugin.getDataFolder(), "ui.json");
         if (!file.exists()) {
             try {
@@ -319,15 +330,42 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             } catch (Throwable ignored) {}
         }
         try {
-            definitionBytes = Files.readAllBytes(file.toPath());
-            definition = JsonParser.parseString(new String(definitionBytes, StandardCharsets.UTF_8))
-                    .getAsJsonObject();
-            version = sha256(definitionBytes);
-        } catch (Throwable t) {
-            plugin.getLogger().warning("读取 ui.json 失败，使用内置默认值: " + t);
-            definition = new JsonObject();
-            definitionBytes = GSON.toJson(definition).getBytes(StandardCharsets.UTF_8);
-            version = "default";
+            if (Files.size(file.toPath()) > MAX_DEFINITION) throw new IllegalArgumentException("ui.json too large");
+            byte[] nextBytes = Files.readAllBytes(file.toPath());
+            JsonObject next = JsonParser.parseString(new String(nextBytes, StandardCharsets.UTF_8)).getAsJsonObject();
+            int schema = next.has("schema") ? next.get("schema").getAsInt() : 1;
+            if (schema == 1) {
+                File backup = new File(plugin.getDataFolder(), "ui.schema1.json.bak");
+                if (!backup.exists()) Files.copy(file.toPath(), backup.toPath());
+                else if (!java.util.Arrays.equals(Files.readAllBytes(backup.toPath()), nextBytes)) {
+                    backup = new File(plugin.getDataFolder(), "ui.schema1." + System.currentTimeMillis() + ".json.bak");
+                    Files.copy(file.toPath(), backup.toPath());
+                }
+                plugin.saveResource("ui.json", true);
+                nextBytes = Files.readAllBytes(file.toPath());
+                next = JsonParser.parseString(new String(nextBytes, StandardCharsets.UTF_8)).getAsJsonObject();
+                schema = next.get("schema").getAsInt();
+                plugin.getLogger().info("ECOS UI schema 1 已备份并升级至 schema 2");
+            }
+            if (schema != 2 || nextBytes.length > MAX_DEFINITION)
+                throw new IllegalArgumentException("unsupported UI schema or size: " + schema);
+            definitionBytes = nextBytes;
+            definition = next;
+            version = sha256(nextBytes);
+            return true;
+        } catch (Exception ex) {
+            plugin.getLogger().warning("读取 ui.json 失败，保留上次有效定义: " + ex);
+            if (definitionBytes.length == 0) {
+                try (var in = plugin.getResource("ui.json")) {
+                    if (in != null) {
+                        byte[] bundled = in.readAllBytes();
+                        definition = JsonParser.parseString(new String(bundled, StandardCharsets.UTF_8)).getAsJsonObject();
+                        definitionBytes = bundled;
+                        version = sha256(bundled);
+                    }
+                } catch (Exception ignored) { }
+            }
+            return false;
         }
     }
 
