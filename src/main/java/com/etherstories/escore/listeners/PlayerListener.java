@@ -68,6 +68,7 @@ public class PlayerListener implements Listener {
                 .replace("{player}", player.getName());
         event.setJoinMessage(ColorUtil.colorize(msg));
 
+        notifyFriends(player, true);
         if (!player.hasPlayedBefore()) {
             // 首次加入
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -103,8 +104,7 @@ public class PlayerListener implements Listener {
                 }
                 plugin.getTransitManager().onJoin(player);
 
-                // 通知好友
-                notifyFriends(player, true);
+
             }, 20L);
         }
     }
@@ -164,8 +164,11 @@ public class PlayerListener implements Listener {
                 : "&8[ECOS] &7好友 &f" + player.getName() + " &7已离线";
         for (UUID friendUuid : friends) {
             Player friend = Bukkit.getPlayer(friendUuid);
-            if (friend != null && friend.isOnline())
-                friend.sendMessage(ColorUtil.colorize(msg));
+            if (friend != null && friend.isOnline() && friend.canSee(player)) {
+                var bridge = plugin.getClientUiBridge();
+                if (bridge == null || !bridge.friendNotice(friend,player.getName(),isJoin))
+                    friend.sendMessage(ColorUtil.colorize(msg));
+            }
         }
     }
 }

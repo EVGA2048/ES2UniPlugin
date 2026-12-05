@@ -45,6 +45,11 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     private final Set<UUID> failedPlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, long[]> actionWindow = new ConcurrentHashMap<>();
 
+    private final Set<UUID> hudPlayers = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, HudState> hudStates = new ConcurrentHashMap<>();
+    private org.bukkit.scheduler.BukkitTask hudTask;
+    private record HudState(String world, String districtId, String district, int unread, int ping) {}
+
     private boolean installed;
     private JsonObject definition = new JsonObject();
     private byte[] definitionBytes = new byte[0];
@@ -64,6 +69,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         Bukkit.getMessenger().registerOutgoingPluginChannel(plugin, CHANNEL);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         installed = true;
+        hudTask = Bukkit.getScheduler().runTaskTimer(plugin, this::pollHud, 20L, 20L);
         plugin.getLogger().info("客户端 UI 通道已注册: " + CHANNEL + "  uiVersion=" + version);
     }
 
@@ -71,6 +77,9 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         if (!installed) return;
         try { Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, CHANNEL, this); } catch (Throwable ignored) {}
         try { Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, CHANNEL); } catch (Throwable ignored) {}
+        if (hudTask != null) hudTask.cancel();
+        hudTask = null;
+        hudPlayers.clear(); hudStates.clear();
         installed = false;
     }
 
@@ -84,10 +93,12 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             if (useClient && !failedPlayers.contains(id)) {
                 send(p, hello(true, null));
                 sendDefinition(p);
+                updateHud(p, true);
             }
             else {
                 send(p, hello(false, null));
                 closeScreen(p);
+                hudStates.remove(id);
             }
         }
         return loaded;
@@ -170,10 +181,81 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             return;
         }
         modPlayers.add(player.getUniqueId());
+        if (msg.has("hud") && msg.get("hud").isJsonPrimitive() && msg.get("hud").getAsBoolean())
+            hudPlayers.add(player.getUniqueId());
+        else hudPlayers.remove(player.getUniqueId());
         failedPlayers.remove(player.getUniqueId());
         boolean auto = isAutoMode();
         send(player, hello(auto, null));
         if (auto && !version.equals(clientVersion)) sendDefinition(player);
+        if (auto) updateHud(player, true);
+    }
+
+    private boolean hudEnabled(String kind) {
+        try {
+            JsonObject hud = definition.has("hud") ? definition.getAsJsonObject("hud") : new JsonObject();
+            return (!hud.has("enabled") || hud.get("enabled").getAsBoolean())
+                    && (!hud.has(kind) || hud.get(kind).getAsBoolean());
+        } catch (RuntimeException ex) { return false; }
+    }
+
+    private boolean canHud(Player p) {
+        return useClientUi(p) && hudPlayers.contains(p.getUniqueId()) && hudEnabled("enabled");
+    }
+
+    /** True only when a capable client receives the event; older clients retain chat. */
+    public boolean friendNotice(Player recipient, String friend, boolean online) {
+        if (!canHud(recipient) || !hudEnabled("friends")) return false;
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "HUD_EVENT");
+        o.addProperty("kind", "friend");
+        o.addProperty("title", online ? "好友上线" : "好友离线");
+        o.addProperty("body", plain(friend));
+        o.addProperty("online", online);
+        return send(recipient,o);
+    }
+
+    private void pollHud() {
+        for (UUID id : hudPlayers) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.isOnline()) updateHud(p,false);
+        }
+    }
+
+    private void updateHud(Player p, boolean snapshot) {
+        UUID id = p.getUniqueId();
+        if (!canHud(p)) {
+            if (hudStates.remove(id) != null && useClientUi(p)) {
+                JsonObject clear = new JsonObject();
+                clear.addProperty("t","HUD_CLEAR");
+                send(p,clear);
+            }
+            return;
+        }
+        if (plugin.getRegionManager() == null || plugin.getMailManager() == null) return;
+        var loc = p.getLocation();
+        String world = loc.getWorld().getName();
+        var district = plugin.getRegionManager().getLocation(world,loc.getBlockX(),loc.getBlockZ()).district();
+        String districtId = district == null ? "" : district.id();
+        String districtName = district == null ? "" : plain(district.name());
+        int unread = plugin.getMailManager().unreadCount(id);
+        int ping = Math.max(0,p.getPing());
+        HudState old = hudStates.get(id);
+        // Suppress jitter from ping samples; publish if a meaningful change occurs.
+        if (old != null && Math.abs(ping-old.ping()) < 10) ping=old.ping();
+        HudState next = new HudState(world,districtId,districtName,unread,ping);
+        if (!snapshot && next.equals(old)) return;
+        hudStates.put(id,next);
+        JsonObject o = new JsonObject();
+        o.addProperty("t","HUD_STATE");
+        o.addProperty("region",hudEnabled("region") ? districtName : "");
+        o.addProperty("world",world);
+        o.addProperty("unread",unread);
+        o.addProperty("ping",ping);
+        o.addProperty("regionChanged",hudEnabled("region") && !snapshot && old != null
+                && (!world.equals(old.world()) || !districtId.equals(old.districtId())));
+        o.addProperty("newMail",hudEnabled("mail") && !snapshot && old != null && unread > old.unread());
+        send(p,o);
     }
 
     private JsonObject hello(boolean auto, String error) {
@@ -325,17 +407,19 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         send(player, end);
     }
 
-    private void send(Player player, JsonObject payload) {
-        if (player == null || !player.isOnline()) return;
+    private boolean send(Player player, JsonObject payload) {
+        if (player == null || !player.isOnline()) return false;
         byte[] bytes = GSON.toJson(payload).getBytes(StandardCharsets.UTF_8);
         if (bytes.length > MAX_PACKET) {
             plugin.getLogger().warning("客户端 UI 包过大，已丢弃: " + bytes.length + "B");
-            return;
+            return false;
         }
         try {
             player.sendPluginMessage(plugin, CHANNEL, bytes);
+            return true;
         } catch (Throwable t) {
             plugin.getLogger().warning("发送客户端 UI 包失败: " + t);
+            return false;
         }
     }
 
@@ -380,6 +464,27 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                         nextBytes = GSON.toJson(fresh).getBytes(StandardCharsets.UTF_8);
                         Files.write(file.toPath(), nextBytes);
                         next = fresh;
+                    }
+                }
+            }
+            if (schema == 2 && !next.has("visualRevision")) {
+                // Add new capabilities without erasing custom templates or HUD settings.
+                try (var in = plugin.getResource("ui.json")) {
+                    if (in != null) {
+                        JsonObject fresh = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+                        for (String key : List.of("hud","icons"))
+                            if (!next.has(key)) next.add(key,fresh.get(key));
+                        JsonObject shell = next.has("shell") && next.get("shell").isJsonObject()
+                                ? next.getAsJsonObject("shell") : new JsonObject();
+                        if (!shell.has("cornerMark")) shell.addProperty("cornerMark",true);
+                        if (!shell.has("caption") || "ETHERSTORIES".equals(str(shell,"caption")))
+                            shell.addProperty("caption","ETHARIA / CIVIC NETWORK");
+                        next.add("shell",shell);
+                        next.addProperty("visualRevision",1);
+                        File backup = new File(plugin.getDataFolder(), "ui.visual0." + System.currentTimeMillis() + ".json.bak");
+                        Files.copy(file.toPath(),backup.toPath());
+                        nextBytes = GSON.toJson(next).getBytes(StandardCharsets.UTF_8);
+                        Files.write(file.toPath(),nextBytes);
                     }
                 }
             }
@@ -439,6 +544,8 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
+        hudPlayers.remove(id);
+        hudStates.remove(id);
         modPlayers.remove(id);
         failedPlayers.remove(id);
         actionWindow.remove(id);

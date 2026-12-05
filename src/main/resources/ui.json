@@ -1,14 +1,14 @@
 {
   "schema": 2,
   "theme": {
-    "accent": "#2855D9",
+    "accent": "#2854D1",
     "background": "#151C28",
-    "panel": "#F5F6F8",
-    "panel2": "#E6E9EE",
-    "text": "#202631",
-    "muted": "#596574",
-    "line": "#CBD1DB",
-    "hover": "#DBE3F5"
+    "panel": "#F7F8FA",
+    "panel2": "#E9EDF3",
+    "text": "#263143",
+    "muted": "#64758A",
+    "line": "#C7D0DE",
+    "hover": "#DBE5F8"
   },
   "window": {
     "maxWidth": 760,
@@ -16,10 +16,11 @@
   },
   "shell": {
     "brand": "ECOS",
-    "caption": "ETHERSTORIES",
+    "caption": "ETHARIA / CIVIC NETWORK",
     "navigation": "top",
     "railWidth": 112,
-    "gap": 14
+    "gap": 14,
+    "cornerMark": true
   },
   "motion": {
     "open": 240,
@@ -99,5 +100,40 @@
       ]
     }
   },
-  "layoutRevision": 2
+  "layoutRevision": 2,
+  "hud": {
+    "enabled": true,
+    "region": true,
+    "friends": true,
+    "mail": true,
+    "sync": true,
+    "duration": 3600,
+    "regionDuration": 2800,
+    "motion": 180,
+    "maxVisible": 3,
+    "margin": 10,
+    "labels": {
+      "region": "地区",
+      "outside": "未划分地区",
+      "mail": "新邮件",
+      "sync": "同步界面定义",
+      "synced": "界面定义已同步",
+      "friendOnline": "好友上线",
+      "friendOffline": "好友离线"
+    }
+  },
+  "icons": {
+    "app:contacts-app": "minecraft:player_head",
+    "app:navigation-app": "minecraft:compass",
+    "app:wallet-app": "minecraft:gold_ingot",
+    "app:property-app": "minecraft:bricks",
+    "app:services-app": "minecraft:book",
+    "music": "minecraft:music_disc_cat",
+    "app:rewards-app": "minecraft:clock",
+    "app:equipment-app": "minecraft:iron_pickaxe",
+    "app:discovery-app": "minecraft:spyglass",
+    "link": "minecraft:chain",
+    "app:admin": "minecraft:command_block"
+  },
+  "visualRevision": 1
 }
