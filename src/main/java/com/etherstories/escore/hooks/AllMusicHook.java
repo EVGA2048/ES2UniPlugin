@@ -22,7 +22,7 @@ public class AllMusicHook {
     public record SongEntry(int selectIndex, String id, String name, String author, String album) {}
 
     public record NowPlaying(String id, String name, String author, String album, String pic,
-                             String caller, int queueSize) {}
+                             String caller, int queueSize, String api) {}
 
     public record LyricNow(String lyric, String tlyric, String prev, String next, long nowMs, long allMs) {}
 
@@ -89,6 +89,13 @@ public class AllMusicHook {
                 player.performCommand("music search " + query.trim()));
     }
 
+    public boolean hasMusicApi(String api){
+        if(!available)return false;
+        try{
+            Object apis=Class.forName("com.coloryr.allmusic.server.core.AllMusic").getField("MUSIC_APIS").get(null);
+            return apis instanceof Map<?,?> m && (api.isBlank()?!m.isEmpty():m.containsKey(api));
+        }catch(ReflectiveOperationException|LinkageError ex){return false;}
+    }
     public boolean hasSearchApi(){
         if(!available)return false;
         try{
@@ -335,7 +342,7 @@ public class AllMusicHook {
         try {
             Object song = playMusicClz.getField("nowPlayMusic").get(null);
             int size = (Integer) getListSize.invoke(null);
-            if (song == null) return new NowPlaying("", "（无）", "", "", "", "", size);
+            if (song == null) return new NowPlaying("", "（无）", "", "", "", "", size, "");
             String id     = str(song, "getID");
             if (id.isEmpty()) id = str(song, "getId");
             String name   = str(song, "getName");
@@ -343,7 +350,7 @@ public class AllMusicHook {
             String al     = str(song, "getAl");
             String pic    = str(song, "getPicUrl");
             String call   = str(song, "getCall");
-            return new NowPlaying(id, name, author, al, pic, call, size);
+            return new NowPlaying(id, name, author, al, pic, call, size, str(song, "getApi"));
         } catch (Exception e) {
             return null;
         }

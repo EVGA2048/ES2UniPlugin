@@ -51,6 +51,9 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     private final Set<UUID> searchPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> searches = ConcurrentHashMap.newKeySet();
     private final Map<UUID,Long> searchTimes=new ConcurrentHashMap<>();
+    private final Map<UUID,String> appliedDefinitions=new ConcurrentHashMap<>();
+    private final Set<UUID> definitionAckPlayers=ConcurrentHashMap.newKeySet();
+    private final Set<UUID> historyPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> musicPlayers = ConcurrentHashMap.newKeySet();
     private org.bukkit.scheduler.BukkitTask musicTask;
     private final Set<UUID> workspacePlayers = ConcurrentHashMap.newKeySet();
@@ -92,7 +95,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         try { Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, CHANNEL, this); } catch (Throwable ignored) {}
         try { Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, CHANNEL); } catch (Throwable ignored) {}
         if (musicTask != null) musicTask.cancel();
-        musicTask = null; musicPlayers.clear(); searchPlayers.clear(); adminToastPlayers.clear(); districtEditors.clear();workspaceUiPlayers.clear(); searches.clear(); searchTimes.clear();
+        musicTask = null; appliedDefinitions.clear();definitionAckPlayers.clear();historyPlayers.clear(); musicPlayers.clear(); searchPlayers.clear(); adminToastPlayers.clear(); districtEditors.clear();workspaceUiPlayers.clear(); searches.clear(); searchTimes.clear();
         if (hudTask != null) hudTask.cancel();
         hudTask = null;
         workspacePlayers.clear(); hudPlayers.clear(); hudStates.clear();
@@ -108,7 +111,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             if (p == null || !p.isOnline()) continue;
             if (useClient && !failedPlayers.contains(id)) {
                 send(p, hello(true, null));
-                sendDefinition(p);
+                if(!version.equals(appliedDefinitions.get(id)))sendDefinition(p);
                 updateHud(p, true);
             }
             else {
@@ -173,6 +176,10 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         switch (type) {
             case "HELLO" -> handleHello(player, msg);
             case "ACTION" -> handleAction(player, msg);
+            case "DEF_APPLIED" -> {
+                if(useClientUi(player)&&definitionAckPlayers.contains(player.getUniqueId())&&version.equals(str(msg,"version")))
+                    appliedDefinitions.put(player.getUniqueId(),version);
+            }
             case "FAILED" -> {
                 if (!modPlayers.contains(player.getUniqueId())) return;
                 if (!failedPlayers.add(player.getUniqueId())) return;
@@ -199,11 +206,14 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             return;
         }
         modPlayers.add(player.getUniqueId());
+        if("true".equals(str(msg,"definitionAck")))definitionAckPlayers.add(player.getUniqueId());else definitionAckPlayers.remove(player.getUniqueId());
+        appliedDefinitions.put(player.getUniqueId(),clientVersion.matches("[0-9a-f]{16}")?clientVersion:"");
         if("true".equals(str(msg,"workspaceUi")))workspaceUiPlayers.add(player.getUniqueId());else workspaceUiPlayers.remove(player.getUniqueId());
         if("true".equals(str(msg,"districtEditor")))districtEditors.add(player.getUniqueId());else districtEditors.remove(player.getUniqueId());
         if("true".equals(str(msg,"adminToast")))adminToastPlayers.add(player.getUniqueId());else adminToastPlayers.remove(player.getUniqueId());
         if ("true".equals(str(msg,"menuSearch"))) searchPlayers.add(player.getUniqueId());
         else searchPlayers.remove(player.getUniqueId());
+        if("true".equals(str(msg,"musicHistory")))historyPlayers.add(player.getUniqueId());else historyPlayers.remove(player.getUniqueId());
         if (msg.has("music") && msg.get("music").isJsonPrimitive() && msg.get("music").getAsBoolean())
             musicPlayers.add(player.getUniqueId());
         else musicPlayers.remove(player.getUniqueId());
@@ -234,6 +244,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         packet.addProperty("playing",playing);
         if (playing) {
             packet.addProperty("id",musicText(now.id(),128));
+            packet.addProperty("api",musicText(now.api(),50));
             packet.addProperty("name",musicText(now.name(),256));
             packet.addProperty("artist",musicText(now.author(),256));
             packet.addProperty("album",musicText(now.album(),256));
@@ -393,6 +404,20 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                 hub.session(player).put("district-error",error);
                 hub.refresh(player);return;
             }
+            if("music.history.play".equals(action)){
+                if(!historyPlayers.contains(player.getUniqueId())||!"music-history".equals(hub.session(player).pageId()))return;
+                String[] parts=raw.split("[|]",-1);
+                if(parts.length!=2||!parts[0].matches("[A-Za-z0-9_-]{0,50}")||!parts[1].matches("[A-Za-z0-9_-]{1,100}")){
+                    searchStatus(player,"歌曲 ID 无效",false);return;
+                }
+                var hook=plugin.getAllMusicHook();
+                if(!hook.ensureHooked(plugin.getLogger())){searchStatus(player,"音乐服务未连接",false);return;}
+                if(!hook.hasMusicApi(parts[0])){searchStatus(player,"音乐来源不可用",false);return;}
+                // Use the same AllMusic command path and permissions as ordinary ID requests.
+                hook.addById(plugin,player,parts[0],parts[1]);
+                searchStatus(player,"已提交点歌请求",false);
+                return;
+            }
             if(searchPlayers.contains(player.getUniqueId()) && handleMusicAction(player,hub,action,raw))return;
             hub.click(player, action, raw);
         } catch (Throwable t) {
@@ -524,6 +549,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         o.addProperty("page", session == null || session.pageId() == null ? "" : session.pageId());
         o.addProperty("title", page == null ? "ECOS" : plain(page.label()));
         o.add("ticker",ticker(player));
+        if(historyPlayers.contains(player.getUniqueId()))o.addProperty("musicHistory",true);
         if(workspaceUiPlayers.contains(player.getUniqueId())&&session!=null&&"insurance".equals(session.pageId()))o.add("backup",backupPreview(player));
         if(workspaceUiPlayers.contains(player.getUniqueId())&&session!=null&&"checkin".equals(session.pageId()))o.add("calendar",calendar(player,session));
         if(session!=null&&"aura".equals(session.pageId())){
@@ -701,10 +727,11 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         begin.addProperty("t", "DEF_BEGIN");
         begin.addProperty("transfer", transfer);
         begin.addProperty("total", total);
+        begin.addProperty("encodedLength",b64.length());
         begin.addProperty("version", version);
         begin.addProperty("revision", revision);
         begin.addProperty("publicationDate", publicationDate);
-        send(player, begin);
+        boolean delivered=send(player, begin);
         for (int i = 0; i < total; i++) {
             int from = i * DEF_CHUNK;
             int to = Math.min(b64.length(), from + DEF_CHUNK);
@@ -713,12 +740,13 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             chunk.addProperty("transfer", transfer);
             chunk.addProperty("i", i);
             chunk.addProperty("data", b64.substring(from, to));
-            send(player, chunk);
+            delivered=send(player, chunk)&&delivered;
         }
         JsonObject end = new JsonObject();
         end.addProperty("t", "DEF_END");
         end.addProperty("transfer", transfer);
-        send(player, end);
+        delivered=send(player, end)&&delivered;
+        if(delivered&&!definitionAckPlayers.contains(player.getUniqueId()))appliedDefinitions.put(player.getUniqueId(),version);
     }
 
     private boolean send(Player player, JsonObject payload) {
@@ -994,7 +1022,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
-        musicPlayers.remove(id); searchPlayers.remove(id); adminToastPlayers.remove(id); districtEditors.remove(id);workspaceUiPlayers.remove(id); searchTimes.remove(id);
+        appliedDefinitions.remove(id);definitionAckPlayers.remove(id);musicPlayers.remove(id); historyPlayers.remove(id); searchPlayers.remove(id); adminToastPlayers.remove(id); districtEditors.remove(id);workspaceUiPlayers.remove(id); searchTimes.remove(id);
         workspacePlayers.remove(id);
         hudPlayers.remove(id);
         hudStates.remove(id);

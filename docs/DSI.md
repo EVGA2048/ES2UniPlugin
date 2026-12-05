@@ -52,6 +52,8 @@ count=1025
 | DEF_BEGIN | version | 此次传输的定义哈希 |
 | DEF_BEGIN | revision | 与此次定义对应的发布序号 |
 | DEF_BEGIN | publicationDate | 与此次定义对应的完整发布日期 |
+| DEF_BEGIN | encodedLength | Base64 传输字符总数，用于真实下载进度 |
+| DEF_APPLIED | version | 客户端成功应用定义后的哈希确认（definitionAck 能力） |
 | DEF_CHUNK / DEF_END | transfer | 与本次定义传输对应的标识 |
 
 哈希采用 SHA-256 的前 8 字节（16 位十六进制），继续用于缓存比对和内容校验。revision 不应改成 DSI 字符串；publicationDate 不应改成只有四位的日期。三段式 DSI 由客户端组合显示。
@@ -66,6 +68,8 @@ count=1025
   "publicationDate": "2026-12-05"
 }
 ```
+
+新客户端通过 HELLO 的 definitionAck 标识支持应用确认；服务端仅在已确认哈希与当前定义不同时重新发送定义。旧客户端使用兼容发送记录。
 
 ## 4. 客户端应用规则
 
