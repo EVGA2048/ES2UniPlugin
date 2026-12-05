@@ -12,9 +12,9 @@ All Rights Reserved. See [LICENSE](LICENSE).
 
 ## ECOS 9.5.0
 
-服务端：Paper 1.21.1 / Java 21。配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.9.2（NeoForge 1.21.1）。
+服务端：Paper 1.21.1 / Java 21。配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.9.5（NeoForge 1.21.1）。
 
-构建：`mvn package`。产物：`target/ES2UniPlugin-1.20.95.jar`。替换旧插件后重启服务器，不同时加载多个版本。
+构建：`mvn package`。产物：`target/ES2UniPlugin-1.20.96.jar`。替换旧插件后重启服务器，不同时加载多个版本。
 
 ## 界面与协议
 
@@ -49,3 +49,5 @@ AllMusic 负责播放、费用及队列管理。ECOS 同步曲目、封面、歌
 主页按客户端当地时间显示问候；顶部滚动播报交易额、商店交易额、税收、在线人数与未读邮件。签到采用月历，资产恢复提供只读备份物品槽预览。QuickShop 成交事件实际税额纳入交易日报，不重复估算附加税。
 
 补签券及幸运次数发放支持在线玩家选择、离线玩家名称查询、数量设置与二次确认，发放记录进入审计日志。地区保存时自动闭合并校验多边形；普通背包操作不受终端文本输入状态限制。
+
+UIR 采用 DDMMYY.N 格式。N 为界面定义累计发布次数，首次发布为 1，定义内容变更后递增。前六位日期取各客户端成功应用定义时的本地日期，服务端仅分配步进号。重复下发及重启不递增；回滚到旧内容视为一次新发布。保留 ui-revision.properties 以延续计数，传输哈希独立用于校验。

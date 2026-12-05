@@ -104,7 +104,7 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
                 }
                 boolean loaded = bridge.reload();
                 sender.sendMessage("[ECOS] " + (loaded ? "界面定义已下发" : "界面定义读取失败，保留上次有效版本")
-                        + " · " + bridge.version());
+                        + " · 修订 " + bridge.revision());
             }
 
             case "insurance" -> {
