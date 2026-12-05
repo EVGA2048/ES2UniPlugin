@@ -64,6 +64,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     private byte[] definitionBytes = new byte[0];
     private String version = "";
     private String revision = "";
+    private String publicationDate = "";
     private final UiRevision revisions;
 
     public ClientUiBridge(ES2UniPlugin plugin) {
@@ -369,6 +370,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         o.addProperty("protocol", plugin.getConfigManager().getClientUiProtocol());
         o.addProperty("uiVersion", version);
         o.addProperty("revision", revision);
+        o.addProperty("publicationDate", publicationDate);
         o.addProperty("needDef", auto);
         if (error != null) o.addProperty("error", error);
         return o;
@@ -701,6 +703,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         begin.addProperty("total", total);
         begin.addProperty("version", version);
         begin.addProperty("revision", revision);
+        begin.addProperty("publicationDate", publicationDate);
         send(player, begin);
         for (int i = 0; i < total; i++) {
             int from = i * DEF_CHUNK;
@@ -929,11 +932,12 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             if (schema != 2 || nextBytes.length > MAX_DEFINITION)
                 throw new IllegalArgumentException("unsupported UI schema or size: " + schema);
             String hash = sha256(nextBytes);
-            String published = revisions.publish(hash, java.time.LocalDate.now());
+            var published = revisions.publish(hash, java.time.LocalDate.now());
             definitionBytes = nextBytes;
             definition = next;
             version = hash;
-            revision = published;
+            revision = published.sequence();
+            publicationDate = published.date().toString();
             return true;
         } catch (Exception ex) {
             plugin.getLogger().warning("读取 ui.json 失败，保留上次有效定义: " + ex);
@@ -943,11 +947,12 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                         byte[] bundled = in.readAllBytes();
                         JsonObject fallback = JsonParser.parseString(new String(bundled, StandardCharsets.UTF_8)).getAsJsonObject();
                         String hash = sha256(bundled);
-                        String published = revisions.publish(hash, java.time.LocalDate.now());
+                        var published = revisions.publish(hash, java.time.LocalDate.now());
                         definition = fallback;
                         definitionBytes = bundled;
                         version = hash;
-                        revision = published;
+                        revision = published.sequence();
+                        publicationDate = published.date().toString();
                     }
                 } catch (Exception ignored) { }
             }

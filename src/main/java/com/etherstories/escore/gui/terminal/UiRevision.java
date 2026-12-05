@@ -12,7 +12,9 @@ final class UiRevision {
 
     UiRevision(Path file) { this.file = file; }
 
-    synchronized String publish(String hash, LocalDate date) throws IOException {
+    record Publication(String sequence, LocalDate date) {}
+
+    synchronized Publication publish(String hash, LocalDate date) throws IOException {
         if (!hash.matches("[0-9a-f]{16}")) throw new IOException("Invalid definition hash");
         long count = 0;
         if (Files.exists(file)) {
@@ -24,7 +26,7 @@ final class UiRevision {
                 String previousHash = previous.getProperty("hash", "");
                 if (count < 1 || !previousHash.matches("[0-9a-f]{16}"))
                     throw new IllegalArgumentException("Invalid revision record");
-                if (hash.equals(previousHash)) return Long.toString(count);
+                if (hash.equals(previousHash)) return new Publication(Long.toString(count), previousDate);
             } catch (RuntimeException ex) {
                 throw new IOException("Invalid UI revision record: " + file.getFileName(), ex);
             }
@@ -39,7 +41,7 @@ final class UiRevision {
         } catch (AtomicMoveNotSupportedException ex) {
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
         }
-        return Long.toString(next);
+        return new Publication(Long.toString(next), date);
     }
 
 }
