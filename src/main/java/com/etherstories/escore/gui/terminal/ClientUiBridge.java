@@ -45,6 +45,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     private final Set<UUID> failedPlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, long[]> actionWindow = new ConcurrentHashMap<>();
 
+    private final Set<UUID> workspacePlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> hudPlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, HudState> hudStates = new ConcurrentHashMap<>();
     private org.bukkit.scheduler.BukkitTask hudTask;
@@ -79,7 +80,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         try { Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, CHANNEL); } catch (Throwable ignored) {}
         if (hudTask != null) hudTask.cancel();
         hudTask = null;
-        hudPlayers.clear(); hudStates.clear();
+        workspacePlayers.clear(); hudPlayers.clear(); hudStates.clear();
         installed = false;
     }
 
@@ -181,6 +182,9 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             return;
         }
         modPlayers.add(player.getUniqueId());
+        if (msg.has("workspace") && msg.get("workspace").isJsonPrimitive() && msg.get("workspace").getAsBoolean())
+            workspacePlayers.add(player.getUniqueId());
+        else workspacePlayers.remove(player.getUniqueId());
         if (msg.has("hud") && msg.get("hud").isJsonPrimitive() && msg.get("hud").getAsBoolean())
             hudPlayers.add(player.getUniqueId());
         else hudPlayers.remove(player.getUniqueId());
@@ -334,13 +338,18 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         for (String line : text) textArr.add(line);
         o.add("text", textArr);
 
+        boolean workspace = workspacePlayers.contains(player.getUniqueId());
+        List<TerminalPage> nav = hub == null ? List.of() : workspace ? hub.bookmarkPages(player) : hub.visiblePages(player);
+        Set<String> navIds = new java.util.HashSet<>();
+        for (TerminalPage entry : nav) navIds.add(entry.id());
+        if (workspace && session != null && "home-screen".equals(session.pageId())) o.add("profile", profile(player));
         JsonArray trail = new JsonArray();
         String root = "";
         if (hub != null && session != null) {
             for (String id : session.trail()) {
                 TerminalPage node = hub.page(id);
                 if (node == null) continue;
-                if (root.isEmpty() && node.listed(player)) root = id;
+                if (root.isEmpty() && navIds.contains(id)) root = id;
                 JsonObject entry = new JsonObject();
                 entry.addProperty("id", id);
                 entry.addProperty("label", plain(node.label()));
@@ -349,15 +358,15 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         }
         o.add("trail", trail);
         o.addProperty("back", session != null && (!"home-screen".equals(session.pageId())
-                && (page == null || !page.listed(player) || session.hasBack())));
+                && (page == null || !navIds.contains(page.id()) || session.hasBack())));
         o.addProperty("root", root.isEmpty() ? "home-screen" : root);
 
         JsonArray tabs = new JsonArray();
         if (hub != null) {
-            for (TerminalPage tab : hub.visiblePages(player)) {
+            for (TerminalPage tab : nav) {
                 JsonObject t = new JsonObject();
                 t.addProperty("id", tab.id());
-                t.addProperty("label", plain(tab.label()));
+                t.addProperty("label", "music".equals(tab.id()) ? "音乐" : plain(tab.label()));
                 t.addProperty("active", tab.id().equals(root.isEmpty() ? "home-screen" : root));
                 if ("inbox".equals(tab.id())) t.addProperty("count", plugin.getMailManager().unreadCount(player.getUniqueId()));
                 tabs.add(t);
@@ -378,6 +387,39 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         }
         o.add("buttons", buttons);
         return o;
+    }
+
+    private JsonObject profile(Player player) {
+        UUID id = player.getUniqueId();
+        JsonObject result = new JsonObject();
+        result.addProperty("name",player.getName());
+        String status = plugin.getStatusManager().getStatus(id);
+        result.addProperty("signature",status == null ? "" : plain(status));
+        JsonArray fields = new JsonArray();
+        var loc = player.getLocation();
+        var district = plugin.getRegionManager().getLocation(loc.getWorld().getName(),loc.getBlockX(),loc.getBlockZ()).district();
+        field(fields,"region","地区",district == null ? "未划分地区" : plain(district.name()));
+        field(fields,"state","状态",plugin.getAfkManager().isAFK(player) ? "离开" : "在线");
+        field(fields,"balance","钱包",plugin.getVaultHook().isEnabled()
+                ? plugin.getVaultHook().format(plugin.getVaultHook().getBalance(player)) : "未启用");
+        int unread = plugin.getMailManager().unreadCount(id);
+        field(fields,"mail","未读邮件",Integer.toString(unread));
+        var friends = plugin.getFriendManager().getFriends(id);
+        long online = friends.stream().map(Bukkit::getPlayer).filter(p -> p != null && p.isOnline() && player.canSee(p)).count();
+        field(fields,"friends","在线好友",online + " / " + friends.size());
+        field(fields,"playtime","游戏时长",plugin.getPlaytimeManager().getFormatted(player));
+        field(fields,"checkin","今日签到",plugin.getCheckInManager().hasCheckedInToday(id) ? "已签到" : "未签到");
+        field(fields,"ping","延迟",player.getPing() + " ms");
+        result.add("fields",fields);
+        return result;
+    }
+
+    private static void field(JsonArray target,String id,String label,String value) {
+        JsonObject row = new JsonObject();
+        row.addProperty("id",id);
+        row.addProperty("label",label);
+        row.addProperty("value",plain(value));
+        target.add(row);
     }
 
     private void sendDefinition(Player player) {
@@ -488,6 +530,36 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                     }
                 }
             }
+            if (schema == 2 && !next.has("workspaceRevision")) {
+                try (var in = plugin.getResource("ui.json")) {
+                    if (in != null) {
+                        JsonObject fresh = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+                        JsonObject shell = next.has("shell") && next.get("shell").isJsonObject() ? next.getAsJsonObject("shell") : new JsonObject();
+                        shell.addProperty("navigation","bookmarks");
+                        shell.addProperty("bookmarkPull",9);
+                        shell.addProperty("railWidth",98);
+                        next.add("shell",shell);
+                        JsonObject templates = next.has("templates") && next.get("templates").isJsonObject() ? next.getAsJsonObject("templates") : new JsonObject();
+                        JsonObject pages = templates.has("pages") && templates.get("pages").isJsonObject() ? templates.getAsJsonObject("pages") : new JsonObject();
+                        pages.add("home-screen",fresh.getAsJsonObject("templates").getAsJsonObject("pages").get("home-screen"));
+                        templates.add("pages",pages);
+                        next.add("templates",templates);
+                        if (!next.has("workspace")) next.add("workspace",fresh.get("workspace"));
+                        JsonObject motion = next.has("motion") && next.get("motion").isJsonObject() ? next.getAsJsonObject("motion") : new JsonObject();
+                        if (!motion.has("bookmark")) motion.addProperty("bookmark",160);
+                        if (!motion.has("openStyle") || "sequence".equals(str(motion,"openStyle"))) {
+                            motion.addProperty("openStyle","simple");
+                            if (!motion.has("open") || "340".equals(str(motion,"open"))) motion.addProperty("open",240);
+                        }
+                        next.add("motion",motion);
+                        next.addProperty("workspaceRevision",1);
+                        File backup = new File(plugin.getDataFolder(),"ui.workspace0." + System.currentTimeMillis() + ".json.bak");
+                        Files.copy(file.toPath(),backup.toPath());
+                        nextBytes = GSON.toJson(next).getBytes(StandardCharsets.UTF_8);
+                        Files.write(file.toPath(),nextBytes);
+                    }
+                }
+            }
             if (schema != 2 || nextBytes.length > MAX_DEFINITION)
                 throw new IllegalArgumentException("unsupported UI schema or size: " + schema);
             definitionBytes = nextBytes;
@@ -544,6 +616,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
+        workspacePlayers.remove(id);
         hudPlayers.remove(id);
         hudStates.remove(id);
         modPlayers.remove(id);

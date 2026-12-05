@@ -3,6 +3,8 @@ package com.etherstories.escore.gui.terminal;
 import com.etherstories.escore.ES2UniPlugin;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
+import org.bukkit.Bukkit;
+import java.util.ArrayList;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -124,6 +126,18 @@ public final class TerminalHub {
                 .toList();
     }
 
+    // Client bookmarks are separate from the seven-slot legacy navigation.
+    public List<TerminalPage> bookmarkPages(Player player) {
+        List<TerminalPage> out = new ArrayList<>();
+        for (String id : List.of("home-screen", "inbox", "contacts-app", "navigation-app",
+                "wallet-app", "property-app", "services-app", "music", "rewards-app",
+                "equipment-app", "discovery-app", "link-app", "account", "admin")) {
+            if ("link-app".equals(id) && !Bukkit.getPluginManager().isPluginEnabled("ESLink")) continue;
+            if (accessible(player,id)) out.add(page(id));
+        }
+        return out;
+    }
+
     /** 房产 / 酒店 / 轨道交通关闭时，对应终端页整体不可进入。 */
     private boolean featurePageDisabled(String pageId) {
         if (pageId == null) return false;
@@ -207,7 +221,7 @@ public final class TerminalHub {
         if (actionId.startsWith("tab:") || actionId.startsWith("tab.")) {
             String id = canonical(actionId.substring(4).toLowerCase(java.util.Locale.ROOT));
             TerminalPage destination = page(id);
-            if (!accessible(player,id) || destination == null || !destination.listed(player)) return;
+            if (!accessible(player,id) || destination == null || (!destination.listed(player) && bookmarkPages(player).stream().noneMatch(p -> p.id().equals(id)))) return;
             if (id.equals(session.pageId())) return;
             session.reset(id);
             playClick(player);

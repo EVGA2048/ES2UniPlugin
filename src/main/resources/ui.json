@@ -17,29 +17,27 @@
   "shell": {
     "brand": "ECOS",
     "caption": "ETHARIA / CIVIC NETWORK",
-    "navigation": "top",
-    "railWidth": 112,
+    "navigation": "bookmarks",
+    "railWidth": 98,
     "gap": 14,
-    "cornerMark": true
+    "cornerMark": true,
+    "bookmarkPull": 9
   },
   "motion": {
-    "open": 340,
+    "open": 240,
     "close": 180,
     "page": 180,
     "hover": 100,
     "scroll": 100,
-    "openStyle": "sequence"
+    "openStyle": "simple",
+    "bookmark": 160
   },
   "labels": {
     "close": "关闭",
     "empty": "暂无内容",
     "back": "返回"
   },
-  "navigationCodes": {
-    "home-screen": "",
-    "inbox": "",
-    "account": ""
-  },
+  "navigationCodes": {},
   "templates": {
     "default": [
       {
@@ -56,20 +54,8 @@
     "pages": {
       "home-screen": [
         {
-          "type": "heading"
-        },
-        {
-          "type": "text"
-        },
-        {
-          "type": "space",
-          "size": 8
-        },
-        {
-          "type": "actions",
-          "label": "应用",
-          "columns": 3,
-          "style": "launcher"
+          "type": "workspace",
+          "size": 0
         }
       ],
       "inbox": [
@@ -136,5 +122,21 @@
     "link": "minecraft:chain",
     "app:admin": "minecraft:command_block"
   },
-  "visualRevision": 1
+  "visualRevision": 1,
+  "workspaceRevision": 1,
+  "workspace": {
+    "modelWidth": 108,
+    "modelHeight": 112,
+    "followMouse": true,
+    "fields": [
+      "region",
+      "state",
+      "balance",
+      "mail",
+      "friends",
+      "playtime",
+      "checkin",
+      "ping"
+    ]
+  }
 }
