@@ -122,11 +122,24 @@
           "type": "heading"
         },
         {
+          "type": "text"
+        },
+        {
+          "type": "actions",
+          "columns": 2,
+          "include": [
+            "district.save"
+          ]
+        },
+        {
           "type": "district"
         },
         {
           "type": "actions",
-          "columns": 2
+          "columns": 2,
+          "exclude": [
+            "district.save"
+          ]
         }
       ],
       "insurance": [
@@ -161,6 +174,28 @@
         },
         {
           "type": "actions"
+        }
+      ],
+      "admin-grant-confirm": [
+        {
+          "type": "heading"
+        },
+        {
+          "type": "text"
+        },
+        {
+          "type": "actions",
+          "columns": 3,
+          "include": [
+            "grant.amount"
+          ]
+        },
+        {
+          "type": "actions",
+          "columns": 1,
+          "include": [
+            "grant.confirm"
+          ]
         }
       ]
     }
@@ -236,5 +271,6 @@
   "releaseRevision": 1,
   "auditRevision": 1,
   "districtRevision": 1,
-  "workspaceUiRevision": 1
+  "workspaceUiRevision": 1,
+  "interactionRevision": 1
 }

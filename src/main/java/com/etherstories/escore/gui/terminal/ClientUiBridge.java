@@ -382,7 +382,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                 String[] parts=raw.split(",",-1);
                 if(parts.length!=3)return;
                 String error=plugin.getRegionManager().moveVertex(player,Integer.parseInt(parts[0]),Integer.parseInt(parts[1]),Integer.parseInt(parts[2]));
-                if(error!=null)player.sendMessage("[地区] "+error);
+                hub.session(player).put("district-error",error);
                 hub.refresh(player);return;
             }
             if(searchPlayers.contains(player.getUniqueId()) && handleMusicAction(player,hub,action,raw))return;
@@ -529,6 +529,13 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             o.addProperty("query",java.util.Objects.toString(session.get("music-query"),""));
         }
 
+        if(session!=null&&workspaceUiPlayers.contains(player.getUniqueId())&&player.hasPermission("es2uni.admin")){
+            switch(session.pageId()){
+                case "admin-grant-player" -> {o.addProperty("formAction","grant.lookup");o.addProperty("formHint","离线玩家用户名");o.addProperty("formButton","查找");}
+                case "admin-grant-confirm" -> {o.addProperty("formAction","grant.amount");o.addProperty("formHint","发放数量");o.addProperty("formButton","设置");o.addProperty("formValue",java.util.Objects.toString(session.get("grant-count"),"1"));}
+                case "admin-region-name" -> {o.addProperty("formAction","district.name");o.addProperty("formHint","地区名称");o.addProperty("formButton","保存");}
+            }
+        }
         List<String> header = page == null ? List.of() : page.header(player, session);
         List<String> text = new ArrayList<>();
         for (String line : header) {
@@ -552,7 +559,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             for (String id : session.trail()) {
                 TerminalPage node = hub.page(id);
                 if (node == null) continue;
-                if (root.isEmpty() && navIds.contains(id)) root = id;
+                if (navIds.contains(id)) root = id;
                 JsonObject entry = new JsonObject();
                 entry.addProperty("id", id);
                 entry.addProperty("label", plain(node.label()));
@@ -583,9 +590,9 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                 JsonObject b = new JsonObject();
                 b.addProperty("label", plain(button.label()));
                 b.addProperty("hint", plain(button.hover()));
-                b.addProperty("action", button.id());
+                b.addProperty("action", "info".equals(button.id())?"":button.id());
                 b.addProperty("raw", button.raw() == null ? "" : button.raw());
-                if("sel.go".equals(button.id())){
+                if("sel.go".equals(button.id())||"grant.pick".equals(button.id())){
                     Player target=Bukkit.getPlayerExact(button.raw());
                     if(target!=null&&player.canSee(target))b.addProperty("avatar",target.getUniqueId().toString());
                 }
@@ -894,6 +901,22 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                 next.addProperty("workspaceUiRevision",1);
                 nextBytes=GSON.toJson(next).getBytes(StandardCharsets.UTF_8);
                 Files.copy(file.toPath(),new File(plugin.getDataFolder(),"ui.workspace-ui."+System.currentTimeMillis()+".json.bak").toPath());
+                Files.write(file.toPath(),nextBytes);
+            }
+            if(schema==2&&!next.has("interactionRevision")){
+                JsonObject templates=next.getAsJsonObject("templates");
+                if(templates==null){templates=new JsonObject();next.add("templates",templates);}
+                JsonObject pages=templates.getAsJsonObject("pages");
+                if(pages==null){pages=new JsonObject();templates.add("pages",pages);}
+                try(var in=plugin.getResource("ui.json")){
+                    var fresh=JsonParser.parseString(new String(in.readAllBytes(),StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("templates").getAsJsonObject("pages");
+                    var original=JsonParser.parseString("[{\"type\":\"heading\"},{\"type\":\"district\"},{\"type\":\"actions\",\"columns\":2}]");
+                    if(!pages.has("admin-region")||pages.get("admin-region").equals(original))pages.add("admin-region",fresh.get("admin-region"));
+                    if(!pages.has("admin-grant-confirm"))pages.add("admin-grant-confirm",fresh.get("admin-grant-confirm"));
+                }
+                next.addProperty("interactionRevision",1);
+                nextBytes=GSON.toJson(next).getBytes(StandardCharsets.UTF_8);
+                Files.copy(file.toPath(),new File(plugin.getDataFolder(),"ui.interaction0."+System.currentTimeMillis()+".json.bak").toPath());
                 Files.write(file.toPath(),nextBytes);
             }
             if (schema != 2 || nextBytes.length > MAX_DEFINITION)

@@ -74,10 +74,11 @@ public final class EcosHolder implements InventoryHolder {
     }
 
     public static String kindOf(Player player, Inventory top) {
-        if (top != null && top.getHolder() instanceof EcosHolder h) return h.kind;
+        if (top == null || top.getType() != org.bukkit.event.inventory.InventoryType.CHEST) return null;
+        if (top.getHolder() instanceof EcosHolder h) return h.kind;
         String fromItem = kindFrom(top);
         if (fromItem != null) return fromItem;
-        return player == null ? null : OPEN.get(player.getUniqueId());
+        return null;
     }
 
     public static String kindFromItem(ItemStack item) {

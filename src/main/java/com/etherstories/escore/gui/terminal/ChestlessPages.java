@@ -65,10 +65,13 @@ final class ChestlessPages {
         hub.registerPage(hidden("admin-bc", "广播", (p, s) -> adminBcHeader(plugin, p), (p, s) -> adminBc(plugin, p)));
         hub.registerPage(hidden("admin-tax", "税收", (p, s) -> taxHeader(plugin, p), (p, s) -> adminTax(plugin, p)));
         hub.registerPage(hidden("admin-grant", "发放", (p, s) -> adminGrant(plugin, p)));
+        hub.registerPage(hidden("admin-grant-player","选择玩家",(p,s)->grantHeader(plugin,s),(p,s)->grantPlayers(plugin,p,s)));
+        hub.registerPage(hidden("admin-grant-confirm","确认发放",(p,s)->grantHeader(plugin,s),(p,s)->grantConfirm(plugin,p,s)));
+        hub.registerPage(hidden("admin-region-name","保存地区",(p,s)->(s.get("district-error")==null?List.of():List.of(s.get("district-error"))),(p,s)->List.of(back(),TerminalButton.of("district.name","设置名称"))));
         hub.registerPage(hidden("admin-kit", "Kit 管理", (p, s) -> adminKit(plugin, p)));
         hub.registerPage(hidden("kit-edit", "编辑 Kit", (p, s) -> kitEditHeader(plugin, p), (p, s) -> kitEdit(plugin, p, s)));
         hub.registerPage(hidden("admin-territory", "领地管理", (p, s) -> territory(plugin, p, true, true)));
-        hub.registerPage(hidden("admin-region", "地区管理", (p,s)->districtHeader(plugin,p),(p, s) -> districts(plugin, p)));
+        hub.registerPage(hidden("admin-region", "地区管理", (p,s)->districtHeader(plugin,p,s),(p, s) -> districts(plugin, p)));
         hub.registerPage(hidden("admin-region-delete","删除地区",(p,s)->{
             if(!p.hasPermission("es2uni.admin"))return List.of();
             var r=plugin.getRegionManager().district(s.get("district-delete"));
@@ -810,13 +813,52 @@ final class ChestlessPages {
             plugin.getAdminBroadcastGUI().setInterval(cur - 30);
             hub.refresh(p);
         });
-        hub.registerAction("grant.makeup", (p, s, raw) -> {
-            if (!p.hasPermission("es2uni.admin")) return;
-            plugin.getAnvilInputGUI().openForGrant(p, "makeup");
+        for(String kind:List.of("makeup","lucky"))hub.registerAction("grant."+kind,(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            s.put("grant-kind",kind);s.put("grant-target",null);s.put("grant-count","1");s.put("grant-result",null);
+            hub.open(p,"admin-grant-player");
         });
-        hub.registerAction("grant.lucky", (p, s, raw) -> {
-            if (!p.hasPermission("es2uni.admin")) return;
-            plugin.getAnvilInputGUI().openForGrant(p, "lucky");
+        hub.registerAction("grant.pick",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin")||!"admin-grant-player".equals(s.pageId()))return;
+            Player target=Bukkit.getPlayerExact(raw);
+            if(target==null||!p.canSee(target)){feedback(hub,p,s,"玩家已离线，请输入用户名");return;}
+            selectGrant(hub,p,s,target);
+        });
+        hub.registerAction("grant.lookup",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin")||!"admin-grant-player".equals(s.pageId()))return;
+            if(raw.isBlank()){plugin.getAnvilInputGUI().openForGrant(p,s.get("grant-kind"));return;}
+            String name=raw.trim();
+            if(!name.matches("[A-Za-z0-9_]{1,16}")){feedback(hub,p,s,"用户名格式无效");return;}
+            org.bukkit.OfflinePlayer target=Bukkit.getPlayerExact(name);
+            if(target==null)target=java.util.Arrays.stream(Bukkit.getOfflinePlayers()).filter(t->name.equalsIgnoreCase(t.getName())&&t.hasPlayedBefore()).findFirst().orElse(null);
+            if(target==null){feedback(hub,p,s,"未找到已加入服务器的玩家");return;}
+            selectGrant(hub,p,s,target);
+        });
+        hub.registerAction("grant.amount",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin")||!"admin-grant-confirm".equals(s.pageId())||s.get("grant-target")==null)return;
+            int count;
+            try{count=Integer.parseInt(raw);}catch(RuntimeException ex){feedback(hub,p,s,"请输入 1–10000 的整数");return;}
+            if(count<1||count>10000){feedback(hub,p,s,"数量须为 1–10000");return;}
+            s.put("grant-count",Integer.toString(count));s.put("grant-token",UUID.randomUUID().toString());feedback(hub,p,s,null);
+        });
+        hub.registerAction("grant.confirm",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin")||!"admin-grant-confirm".equals(s.pageId())||raw.isBlank()||!raw.equals(s.get("grant-token")))return;
+            UUID target;int count;
+            try{target=UUID.fromString(s.get("grant-target"));count=Integer.parseInt(s.get("grant-count"));}catch(RuntimeException ex){return;}
+            String kind=s.get("grant-kind");
+            if(count<1||count>10000||kind==null||!List.of("lucky","makeup").contains(kind))return;
+            s.put("grant-token",null);
+            String error=null;
+            if("lucky".equals(kind)){
+                if(plugin.getLuckyBlockManager().getTickets(target)>Integer.MAX_VALUE-count)error="数量超出上限";
+                else error=plugin.getLuckyBlockManager().giveTickets(target,count);
+            }else if(!plugin.getCheckInManager().grantMakeupTickets(target,count))error="发放失败";
+            if(error!=null){s.put("grant-token",UUID.randomUUID().toString());feedback(hub,p,s,error);return;}
+            plugin.getAuditLogManager().logRequired(p,"REWARD_GRANT","type="+kind+" recipient="+target+" amount="+count);
+            Player recipient=Bukkit.getPlayer(target);
+            if(recipient!=null)recipient.sendMessage("[ECOS] 获得 "+grantLabel(plugin,kind)+" ×"+count);
+            s.put("grant-result","已向 "+s.get("grant-name")+" 发放 "+grantLabel(plugin,kind)+" ×"+count);
+            s.put("grant-target",null);s.put("grant-count","1");hub.returnTo(p,"admin-grant-player");
         });
         hub.registerAction("music.stop", (p, s, raw) ->
                 Bukkit.getScheduler().runTask(plugin, () -> p.performCommand("music stop")));
@@ -1342,7 +1384,7 @@ final class ChestlessPages {
         });
         hub.registerAction("district.begin",(p,s,raw)->{
             if(!p.hasPermission("es2uni.admin"))return;
-            districtResult(p,plugin.getRegionManager().begin(p,raw));hub.refresh(p);
+            s.put("district-error",plugin.getRegionManager().begin(p,raw));hub.refresh(p);
         });
         hub.registerAction("district.tool",(p,s,raw)->{
             if(!p.hasPermission("es2uni.admin"))return;
@@ -1350,15 +1392,25 @@ final class ChestlessPages {
         });
         for(String op:List.of("add","undo","clear","close"))hub.registerAction("district."+op,(p,s,raw)->{
             if(!p.hasPermission("es2uni.admin"))return;
-            var l=p.getLocation();districtResult(p,plugin.getRegionManager().vertex(p,op,l.getBlockX(),l.getBlockZ()));hub.refresh(p);
+            var l=p.getLocation();s.put("district-error",plugin.getRegionManager().vertex(p,op,l.getBlockX(),l.getBlockZ()));hub.refresh(p);
         });
-        hub.registerAction("district.cancel",(p,s,raw)->{if(p.hasPermission("es2uni.admin")){plugin.getRegionManager().cancel(p);hub.refresh(p);}});
+        hub.registerAction("district.cancel",(p,s,raw)->{if(p.hasPermission("es2uni.admin")){plugin.getRegionManager().cancel(p);s.put("district-error",null);hub.refresh(p);}});
         hub.registerAction("district.save",(p,s,raw)->{
             if(!p.hasPermission("es2uni.admin"))return;
             var d=plugin.getRegionManager().draft(p);
-            if(d==null||!d.closed()){districtResult(p,"请先闭合选区");return;}
-            if(d.target().isBlank())plugin.getAnvilInputGUI().openForRegionCreate(p);
-            else {districtResult(p,plugin.getRegionManager().saveDraft(p,""));hub.refresh(p);}
+            if(d==null){districtResult(p,"请先创建选区");return;}
+            String error=com.etherstories.escore.managers.DistrictPolygon.validate(d.points());
+            if(error!=null){s.put("district-error",error);hub.refresh(p);return;}
+            s.put("district-error",null);
+            if(d.target().isBlank())hub.open(p,"admin-region-name");
+            else {String err=plugin.getRegionManager().saveDraft(p,"");s.put("district-error",err);hub.refresh(p);}
+        });
+        hub.registerAction("district.name",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin")||!"admin-region-name".equals(s.pageId()))return;
+            if(raw.isBlank()){plugin.getAnvilInputGUI().openForRegionCreate(p);return;}
+            String error=plugin.getRegionManager().saveDraft(p,raw);
+            if(error==null){s.put("district-error",null);hub.returnTo(p,"admin-region");}
+            else{s.put("district-error",error);hub.refresh(p);}
         });
         for(String op:List.of("spawn","visible"))hub.registerAction("district."+op,(p,s,raw)->{
             if(!p.hasPermission("es2uni.admin"))return;
@@ -1486,15 +1538,15 @@ final class ChestlessPages {
         out.add(back());
         String st = plugin.getTransitAdjustGUI().stationOf(p);
         if (st == null) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "未绑定车站"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "未绑定车站"));
             return out;
         }
         var q = plugin.getTransitManager().quoteAdjust(p, st);
-        out.add(TerminalButton.of("list.back", EcosStyle.BOOK_INK + q.title(), q.detail()));
+        out.add(TerminalButton.of("info", EcosStyle.BOOK_INK + q.title(), q.detail()));
         if (q.payable())
             out.add(TerminalButton.of("adjust.pay", EcosStyle.BOOK_ORANGE + "确认缴费", "缴完再出站"));
         else
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "无需补票"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "无需补票"));
         return out;
     }
 
@@ -1559,12 +1611,12 @@ final class ChestlessPages {
         out.add(back());
         var list = plugin.getTransitManager().ridesOf(p.getUniqueId());
         if (list == null || list.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "没有记录"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "没有记录"));
         else {
             int n = 0;
             for (var row : list) {
                 if (n++ > 10) break;
-                out.add(TerminalButton.of("list.back",
+                out.add(TerminalButton.of("info",
                         EcosStyle.BOOK_MUTED + row.fromId() + " → " + row.toId()));
             }
         }
@@ -1577,11 +1629,11 @@ final class ChestlessPages {
         int rank = 0;
         for (var row : plugin.getTransitManager().topRiders(15)) {
             rank++;
-            out.add(TerminalButton.of("list.back",
+            out.add(TerminalButton.of("info",
                     EcosStyle.BOOK_COBALT + "#" + rank + " " + row.name(),
                     row.rides() + " 次  " + money(plugin, row.fare())));
         }
-        if (rank == 0) out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "还没有乘车记录"));
+        if (rank == 0) out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "还没有乘车记录"));
         return out;
     }
 
@@ -1616,7 +1668,7 @@ final class ChestlessPages {
         out.add(back());
         var hotel = plugin.getHotelDeskGUI().hotelOf(p);
         if (hotel == null) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "未打开酒店"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "未打开酒店"));
             return out;
         }
         boolean staff = plugin.getHotelManager().staff(p, hotel);
@@ -1641,7 +1693,7 @@ final class ChestlessPages {
             }
         }
         if (hotel.rooms.isEmpty())
-            out.add(TerminalButton.of(staff ? "hotel.bind" : "list.back",
+            out.add(TerminalButton.of(staff ? "hotel.bind" : "info",
                     EcosStyle.BOOK_MUTED + "还没绑房间"));
         if (staff) {
             out.add(TerminalButton.of("hotel.bind", EcosStyle.BOOK_JIQING + "绑当前房", "站在房产里"));
@@ -1670,7 +1722,7 @@ final class ChestlessPages {
             n++;
         }
         if (n == 0) out.add(TerminalButton.of(ctx == PlayerSelectGUI.SelectContext.MAIL
-                ? "mail.name" : "list.back",
+                ? "mail.name" : "info",
                 EcosStyle.BOOK_MUTED + (ctx == PlayerSelectGUI.SelectContext.MAIL
                         ? "没有在线 · 输入名字" : "没有其他人")));
         return out;
@@ -1681,7 +1733,7 @@ final class ChestlessPages {
         out.add(back());
         UUID id = plugin.getPlayerActionGUI().getTarget(p);
         if (id == null) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "未选玩家"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "未选玩家"));
             return out;
         }
         var off = Bukkit.getOfflinePlayer(id);
@@ -1690,7 +1742,7 @@ final class ChestlessPages {
         if (t != null) {
             out.add(TerminalButton.of("act.whisper", EcosStyle.BOOK_INK + "私信 " + name));
         } else {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + name + " 离线"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + name + " 离线"));
         }
         out.add(TerminalButton.of("act.mail", EcosStyle.BOOK_COBALT + "写信",
                 t != null ? "书与笔留言" : "离线也能写"));
@@ -1728,12 +1780,12 @@ final class ChestlessPages {
         var ym = checkinMonth(s);
         var today = com.etherstories.escore.managers.CheckInManager.today();
         var checked = plugin.getCheckInManager().getCheckedDaysInMonth(p.getUniqueId(), ym);
-        out.add(TerminalButton.of("ck.do",
+        out.add(TerminalButton.of(done?"info":"ck.do",
                 done ? EcosStyle.BOOK_JIQING + "今日已签 · 连" + streak
                         : EcosStyle.BOOK_ORANGE + "签到 · 连" + streak,
                 done ? "已领取" : "点此签到"));
         out.add(TerminalButton.of("ck.prev", EcosStyle.BOOK_MUTED + "上月"));
-        out.add(TerminalButton.of("list.back", EcosStyle.BOOK_INK + ym.toString(), "券 " + mk));
+        out.add(TerminalButton.of("info", EcosStyle.BOOK_INK + ym.toString(), "券 " + mk));
         out.add(TerminalButton.of("ck.next", EcosStyle.BOOK_MUTED + "下月"));
         int days = ym.lengthOfMonth();
         for (int d = 1; d <= days; d++) {
@@ -1742,14 +1794,14 @@ final class ChestlessPages {
             boolean future = date.isAfter(today);
             boolean isToday = date.equals(today);
             if (future) {
-                out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + String.valueOf(d)));
+                out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + String.valueOf(d)));
             } else if (ok) {
-                out.add(TerminalButton.of("list.back",
+                out.add(TerminalButton.of("info",
                         EcosStyle.BOOK_JIQING + d + (isToday ? " 今" : "")));
             } else if (isToday) {
                 out.add(TerminalButton.of("ck.do", EcosStyle.BOOK_ORANGE + d + " 签"));
             } else {
-                out.add(TerminalButton.of(mk > 0 ? "ck.makeup" : "list.back",
+                out.add(TerminalButton.of(mk > 0 ? "ck.makeup" : "info",
                         EcosStyle.BOOK_MUTED + d + " 缺",
                         mk > 0 ? "补签券 " + mk : "没有补签券",
                         date.toString()));
@@ -1782,7 +1834,7 @@ final class ChestlessPages {
         for (String name : plugin.getKitManager().names())
             out.add(TerminalButton.of("kit.go", EcosStyle.BOOK_ORANGE + "▸ " + name, "ECOS", "local:" + name));
         if (out.size() == 1)
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "没有 Kit"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "暂无套件"));
         return out;
     }
 
@@ -1835,7 +1887,7 @@ final class ChestlessPages {
             out.add(TerminalButton.of("skill.admin", EcosStyle.BOOK_ORANGE + "上架管理"));
         var shop = plugin.getSkillShopManager();
         if (shop == null || shop.forSale().isEmpty()) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "暂无在售技能"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "暂无在售技能"));
             return out;
         }
         for (var l : shop.forSale()) {
@@ -1866,7 +1918,7 @@ final class ChestlessPages {
         out.add(back());
         String b = plugin.getEstateRoomsGUI().buildingOf(p);
         if (b == null) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "未选楼"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "未选楼"));
             return out;
         }
         var rooms = plugin.getEstateManager().inBuilding(b);
@@ -1890,7 +1942,7 @@ final class ChestlessPages {
                     "点两次确认 " + money(plugin, u.price()), u.id()));
         }
         if (out.size() == 1)
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "没有待售"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "没有待售"));
         return out;
     }
 
@@ -1928,7 +1980,7 @@ final class ChestlessPages {
             }
         }
         if (out.size() == 1)
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + (admin ? "还没有房间" : "你没有房产")));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + (admin ? "还没有房间" : "你没有房产")));
         return out;
     }
 
@@ -1943,7 +1995,7 @@ final class ChestlessPages {
                     e.getId()));
         }
         if (out.size() == 1)
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "没有活动"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "没有活动"));
         return out;
     }
 
@@ -1955,11 +2007,11 @@ final class ChestlessPages {
             rank++;
             var off = Bukkit.getOfflinePlayer(e.getKey());
             String name = off.getName() == null ? "?" : off.getName();
-            out.add(TerminalButton.of("list.back",
+            out.add(TerminalButton.of("info",
                     EcosStyle.BOOK_COBALT + "#" + rank + " " + name,
                     com.etherstories.escore.managers.PlaytimeManager.formatMillis(e.getValue())));
         }
-        if (rank == 0) out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "还没有时长"));
+        if (rank == 0) out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "还没有时长"));
         return out;
     }
 
@@ -1967,7 +2019,7 @@ final class ChestlessPages {
         List<TerminalButton> out = new ArrayList<>();
         out.add(back());
         var ng = plugin.getNewbieGuideManager();
-        out.add(TerminalButton.of("list.back",
+        out.add(TerminalButton.of("info",
                 EcosStyle.BOOK_JIQING + "进度 " + ng.progress(p.getUniqueId()) + "%",
                 "点条目勾选/取消"));
         for (var step : com.etherstories.escore.managers.NewbieGuideManager.Step.values()) {
@@ -1991,7 +2043,7 @@ final class ChestlessPages {
         out.add(TerminalButton.of("job.hist", EcosStyle.BOOK_MUTED + "历史记录"));
         var list = plugin.getJobBoardManager().listActive();
         if (list.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "暂无委托"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "暂无委托"));
         boolean admin = p.hasPermission("es2uni.admin");
         var hub = plugin.getTerminalHub();
         var session = hub == null ? null : hub.session(p);
@@ -2008,7 +2060,7 @@ final class ChestlessPages {
             if (j.hasRoom() && !worker && !mine)
                 out.add(TerminalButton.of("job.take", EcosStyle.BOOK_INK + "▸ " + j.title, tip, j.id));
             else
-                out.add(TerminalButton.of("list.back",
+                out.add(TerminalButton.of("info",
                         (mine ? EcosStyle.BOOK_COBALT : EcosStyle.BOOK_MUTED) + "▸ " + j.title,
                         tip + (worker ? " · 已接" : "")));
             if (mine && j.hasWorkers())
@@ -2086,7 +2138,7 @@ final class ChestlessPages {
         if (p.hasPermission("es2uni.admin")) {
             var pending = im.pendingClaims();
             if (pending.isEmpty())
-                out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "无历史待处理申请"));
+                out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "无历史待处理申请"));
             for (var c : pending) {
                 String place = c.coverPlace == null || c.coverPlace.isBlank() ? "未记录" : c.coverPlace;
                 out.add(TerminalButton.of("ins.open",
@@ -2104,7 +2156,7 @@ final class ChestlessPages {
         out.add(back());
         var list = plugin.getRecycleBinManager().listFor(p);
         if (list.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "回收站是空的"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "回收站是空的"));
         for (var e : list) {
             String name = e.stack.getType().name();
             if (e.stack.hasItemMeta() && e.stack.getItemMeta().hasDisplayName())
@@ -2122,11 +2174,11 @@ final class ChestlessPages {
         int rank = 0;
         for (var e : plugin.getTradeStatsManager().getTopPlayers(15)) {
             rank++;
-            out.add(TerminalButton.of("list.back",
+            out.add(TerminalButton.of("info",
                     EcosStyle.BOOK_ORANGE + "#" + rank + " " + e.name(),
                     money(plugin, e.volume())));
         }
-        if (rank == 0) out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "今日还没有成交"));
+        if (rank == 0) out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "今日还没有成交"));
         return out;
     }
 
@@ -2136,7 +2188,7 @@ final class ChestlessPages {
         out.add(TerminalButton.of("sc.reg", EcosStyle.BOOK_JIQING + "登记脚下", "聊天输入标题"));
         var list = plugin.getShowcaseManager().topByVotes(30);
         if (list.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "还没有展示点"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "还没有展示点"));
         for (var sc : list) {
             boolean own = sc.owner().equals(p.getUniqueId());
             out.add(TerminalButton.of("sc.tp",
@@ -2168,7 +2220,7 @@ final class ChestlessPages {
                 : (pub ? plugin.getRegionManager().getPublicTerritories()
                 : plugin.getRegionManager().getByOwner(p.getUniqueId()));
         if (list.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + (pub ? "没有公开领地" : "你没有领地")));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + (pub ? "没有公开领地" : "你没有领地")));
         for (var r : list) {
             boolean owner = r.owner() != null && r.owner().equals(p.getUniqueId());
             out.add(TerminalButton.of("terr.tp",
@@ -2205,7 +2257,7 @@ final class ChestlessPages {
         }
         List<TransitManager.Station> all = new ArrayList<>(tm.allStations());
         if (all.isEmpty() && tm.allLines().isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "还没有车站"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "还没有车站"));
         for (TransitManager.Station st : all) {
             List<String> nb = tm.neighborLabels(st.id(), null);
             out.add(TerminalButton.of("tad.st",
@@ -2257,7 +2309,7 @@ final class ChestlessPages {
         out.add(TerminalButton.of("kitadm.create", EcosStyle.BOOK_JIQING + "新建", "聊天输入套件 ID"));
         List<String> names = plugin.getKitManager().names();
         if (names.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "还没有套件"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "还没有套件"));
         for (String name : names) {
             KitManager.KitDef def = plugin.getKitManager().get(name);
             if (def == null) continue;
@@ -2402,9 +2454,9 @@ final class ChestlessPages {
         out.add(back());
         var list = plugin.getJobBoardManager().listHistory();
         if (list.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "没有历史"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "没有历史"));
         for (var j : list) {
-            out.add(TerminalButton.of("list.back",
+            out.add(TerminalButton.of("info",
                     EcosStyle.BOOK_MUTED + "▸ " + j.title,
                     j.status.name() + " · " + j.completedLabel() + " · " + money(plugin, j.reward)));
         }
@@ -2418,16 +2470,16 @@ final class ChestlessPages {
         if (claimId == null) claimId = plugin.getInsuranceBackupGUI().getClaimId(p);
         var c = claimId == null ? null : plugin.getInsuranceManager().getClaim(claimId);
         if (c == null) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "未选理赔"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "未选理赔"));
             return out;
         }
-        out.add(TerminalButton.of("list.back",
+        out.add(TerminalButton.of("info",
                 EcosStyle.BOOK_INK + c.playerName + " #" + c.id,
                 "选一份备份恢复 · 赔偿 " + (int) plugin.getInsuranceManager().compensation()));
         out.add(TerminalButton.of("ins.no", EcosStyle.BOOK_ORANGE + "拒绝理赔", "驳回", c.id));
         var hist = plugin.getInsuranceManager().getHistory(c.player);
         if (hist.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "没有备份"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "没有备份"));
         for (int i = hist.size() - 1; i >= 0; i--) {
             var b = hist.get(i);
             String sample = String.join(" · ", b.sampleNames(3));
@@ -2440,9 +2492,18 @@ final class ChestlessPages {
     }
 
     private static void districtResult(Player p,String error){if(error!=null)p.sendMessage("[地区] "+error);}
-    private static List<String> districtHeader(ES2UniPlugin plugin,Player p){
+    private static List<String> districtHeader(ES2UniPlugin plugin,Player p,TerminalSession s){
         var d=plugin.getRegionManager().draft(p);
-        return d==null?List.of("选择地区或创建选区"):List.of(d.world()+" / "+d.points().size()+" 个顶点 / "+(d.closed()?"已闭合":"编辑中"));
+        List<String> lines=new ArrayList<>();
+        if(d==null)lines.add("选择地区或创建选区");
+        else{
+            String error=com.etherstories.escore.managers.DistrictPolygon.validate(d.points());
+            lines.add(d.world()+" / "+d.points().size()+" 个顶点 / "+(error==null?"可保存":"编辑中"));
+            if(error!=null)lines.add(error);
+        }
+        String error=s.get("district-error");
+        if(error!=null&&!lines.contains(error))lines.add(error);
+        return lines;
     }
     private static List<TerminalButton> publicDistricts(ES2UniPlugin plugin,Player p){
         List<TerminalButton> out=new ArrayList<>();out.add(back());
@@ -2465,12 +2526,11 @@ final class ChestlessPages {
                 out.add(TerminalButton.of("district.delete","删除地区",r.name(),r.id()));
             }
         }else{
+            if(d.points().size()>=3)out.add(TerminalButton.of("district.save","保存地区","自动闭合并校验边界"));
             out.add(TerminalButton.of("district.tool","领取测绘工具"));
             out.add(TerminalButton.of("district.add","添加顶点","当前位置"));
             if(!d.points().isEmpty())out.add(TerminalButton.of("district.undo","撤销顶点"));
             if(!d.points().isEmpty())out.add(TerminalButton.of("district.clear","清除顶点"));
-            if(d.points().size()>=3&&!d.closed())out.add(TerminalButton.of("district.close","闭合选区"));
-            if(d.closed())out.add(TerminalButton.of("district.save","保存地区"));
             out.add(TerminalButton.of("district.cancel","取消编辑"));
         }
         return out;
@@ -2481,7 +2541,7 @@ final class ChestlessPages {
         out.add(back());
         var shop = plugin.getSkillShopManager();
         if (shop == null) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "技能店未启用"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "技能店未启用"));
             return out;
         }
         for (var t : com.etherstories.escore.weapons.SkillType.values()) {
@@ -2502,7 +2562,7 @@ final class ChestlessPages {
         out.add(back());
         var list = plugin.getMusicHistoryManager().recent();
         if (list.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "本局还没有点歌"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "本局还没有点歌"));
         for (var e : list) {
             boolean fav = plugin.getMusicFavoritesManager().has(p.getUniqueId(), e.id());
             String raw = e.id() + "|" + e.name() + "|" + (e.author() == null ? "" : e.author());
@@ -2522,7 +2582,7 @@ final class ChestlessPages {
         out.add(back());
         var list = plugin.getMusicFavoritesManager().list(p.getUniqueId());
         if (list.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "还没有收藏"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "还没有收藏"));
         for (var s : list) {
             out.add(TerminalButton.of("mf.play",
                     EcosStyle.BOOK_COBALT + "▸ " + s.name(),
@@ -2536,12 +2596,12 @@ final class ChestlessPages {
         List<TerminalButton> out = new ArrayList<>();
         out.add(back());
         var pm = plugin.getMusicPlaylistManager();
-        out.add(TerminalButton.of("list.back", EcosStyle.BOOK_INK + pm.statusLine()));
+        out.add(TerminalButton.of("info", EcosStyle.BOOK_INK + pm.statusLine()));
         if (pm.isRunning())
             out.add(TerminalButton.of("pl.stop", EcosStyle.BOOK_ORANGE + "停止歌单"));
         var presets = pm.listPresets();
         if (presets.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "config 里没有 music.presets"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "暂无预设歌单"));
         for (var pr : presets) {
             out.add(TerminalButton.of("pl.start",
                     EcosStyle.BOOK_COBALT + "▸ " + pr.displayName(),
@@ -2586,7 +2646,7 @@ final class ChestlessPages {
         String id = plugin.getTransitTypeEditGUI().editing(p);
         var t = id == null ? null : plugin.getTransitManager().getType(id);
         if (t == null) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "未选车型"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "未选车型"));
             return out;
         }
         out.add(TerminalButton.of("ty.rename", EcosStyle.BOOK_JIQING + "改名", "聊天输入"));
@@ -2642,9 +2702,9 @@ final class ChestlessPages {
         out.add(back());
         var list = plugin.getTransitManager().pendingClaims();
         if (list.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "没有待审申诉"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "没有待审申诉"));
         for (var c : list) {
-            out.add(TerminalButton.of("list.back",
+            out.add(TerminalButton.of("info",
                     EcosStyle.BOOK_INK + "▸ " + c.playerName() + " #" + c.id(),
                     "进站 " + c.originName()));
             out.add(TerminalButton.of("tc.ok", EcosStyle.BOOK_JIQING + "通过 #" + c.id(), "批准", c.id()));
@@ -2659,7 +2719,7 @@ final class ChestlessPages {
         TransitManager tm = plugin.getTransitManager();
         var all = tm.activeJourneys();
         if (all.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "当前无人在乘"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "当前无人在乘"));
         long now = System.currentTimeMillis();
         for (var e : all) {
             var off = Bukkit.getOfflinePlayer(e.getKey());
@@ -2724,7 +2784,7 @@ final class ChestlessPages {
         out.add(TerminalButton.of("adev.create", EcosStyle.BOOK_JIQING + "创建", "聊天输入活动名"));
         var all = plugin.getEventManager().getAllEvents();
         if (all.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "暂无活动"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "暂无活动"));
         for (var ev : all) {
             out.add(TerminalButton.of("adev.del",
                     EcosStyle.BOOK_ORANGE + "删 " + ev.getName(),
@@ -2760,13 +2820,34 @@ final class ChestlessPages {
         return out;
     }
 
-    private static List<TerminalButton> adminGrant(ES2UniPlugin plugin, Player p) {
-        return List.of(
-                back(),
-                TerminalButton.of("grant.makeup", EcosStyle.BOOK_ORANGE + "补签券", "聊天: 玩家 数量"),
-                TerminalButton.of("grant.lucky", EcosStyle.BOOK_COBALT + plugin.getLuckyBlockManager().displayName(),
-                        "聊天: 玩家 数量")
-        );
+    private static String grantLabel(ES2UniPlugin plugin,String kind){return "lucky".equals(kind)?plugin.getLuckyBlockManager().displayName()+"次数":"补签券";}
+    private static List<String> grantHeader(ES2UniPlugin plugin,TerminalSession s){
+        List<String> lines=new ArrayList<>();lines.add(grantLabel(plugin,s.get("grant-kind")));
+        if(s.get("grant-target")!=null&&"admin-grant-confirm".equals(s.pageId())){
+            lines.add("接收玩家："+s.get("grant-name"));lines.add("发放数量："+s.get("grant-count"));
+        }
+        if(s.get("grant-result")!=null)lines.add(s.get("grant-result"));return lines;
+    }
+    private static void feedback(TerminalHub hub,Player p,TerminalSession s,String result){s.put("grant-result",result);hub.refresh(p);}
+    private static void selectGrant(TerminalHub hub,Player p,TerminalSession s,org.bukkit.OfflinePlayer t){
+        s.put("grant-target",t.getUniqueId().toString());s.put("grant-name",t.getName());s.put("grant-count","1");
+        s.put("grant-token",UUID.randomUUID().toString());s.put("grant-result",null);hub.open(p,"admin-grant-confirm");
+    }
+    private static List<TerminalButton> grantPlayers(ES2UniPlugin plugin,Player p,TerminalSession s){
+        List<TerminalButton> out=new ArrayList<>();out.add(back());out.add(TerminalButton.of("grant.lookup","输入离线用户名"));
+        Bukkit.getOnlinePlayers().stream().filter(p::canSee).sorted(java.util.Comparator.comparing(Player::getName,String.CASE_INSENSITIVE_ORDER)).forEach(t->{
+            int count="lucky".equals(s.get("grant-kind"))?plugin.getLuckyBlockManager().getTickets(t.getUniqueId()):plugin.getCheckInManager().getMakeupTickets(t.getUniqueId());
+            out.add(TerminalButton.of("grant.pick",t.getName(),"当前持有 "+count,t.getName()));
+        });return out;
+    }
+    private static List<TerminalButton> grantConfirm(ES2UniPlugin plugin,Player p,TerminalSession s){
+        List<TerminalButton> out=new ArrayList<>();out.add(back());
+        if(s.get("grant-target")==null||s.get("grant-token")==null)return out;
+        for(int n:new int[]{1,5,10,20,50,100})out.add(TerminalButton.of("grant.amount",Integer.toString(n).equals(s.get("grant-count"))?"✓ "+n:Integer.toString(n),"",Integer.toString(n)));
+        out.add(TerminalButton.of("grant.confirm","确认发放",s.get("grant-name")+" ×"+s.get("grant-count"),s.get("grant-token")));return out;
+    }
+    private static List<TerminalButton> adminGrant(ES2UniPlugin plugin,Player p){
+        return List.of(back(),TerminalButton.of("grant.makeup","补签券"),TerminalButton.of("grant.lucky",plugin.getLuckyBlockManager().displayName()+"次数"));
     }
 
     private static List<String> edgesHeader(ES2UniPlugin plugin, Player p) {

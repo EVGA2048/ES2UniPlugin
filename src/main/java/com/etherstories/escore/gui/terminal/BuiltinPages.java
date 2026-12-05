@@ -85,7 +85,7 @@ final class BuiltinPages {
                 (p,s) -> {
                     List<TerminalButton> out = new ArrayList<>();
                     out.add(TerminalButton.of("app:jobs", "委托中心", plugin.getJobBoardManager().listActive().size()+" 项开放委托"));
-                    out.add(TerminalButton.of("app:insurance", "保险", "保障与备份"));
+                    out.add(TerminalButton.of("app:insurance", "保险", "整合包更新后的资产恢复"));
                     out.add(TerminalButton.of("app:recycle", "回收站", "查看可回收物品"));
                     out.add(TerminalButton.of("muni.clean", "清理投票", "申请清理掉落物"));
                     return out;
@@ -164,15 +164,15 @@ final class BuiltinPages {
 
         out.add(TerminalButton.of("checkin",
                 checked ? EcosStyle.BOOK_JIQING + "签到" : EcosStyle.BOOK_ORANGE + "签到",
-                checked ? "已签 · 连" + streak + " · 月历" : "去签到 · 连" + streak));
+                checked ? "已签到 · 连续 " + streak + " · 月历" : "待签到 · 连续 " + streak));
         out.add(TerminalButton.of("mail",
                 unread > 0 ? EcosStyle.BOOK_ORANGE + "邮箱" : EcosStyle.BOOK_COBALT + "邮箱",
-                unread > 0 ? unread + " 未读" : "没有未读"));
+                unread > 0 ? unread + " 未读" : "暂无未读邮件"));
         if (plugin.getVaultHook().isEnabled()) {
             out.add(TerminalButton.of("pay", EcosStyle.BOOK_ORANGE + "转账",
                     plugin.getVaultHook().format(plugin.getVaultHook().getBalance(player))));
         } else {
-            out.add(TerminalButton.of("balance", EcosStyle.BOOK_MUTED + "无经济", "需要 Vault"));
+            out.add(TerminalButton.of("balance", EcosStyle.BOOK_MUTED + "经济服务未启用", ""));
         }
         out.add(TerminalButton.of("web-pair", EcosStyle.BOOK_JIQING + "网页连接", "查看 ECOS Token"));
         if (stay != null) {

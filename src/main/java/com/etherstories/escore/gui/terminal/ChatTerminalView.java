@@ -92,7 +92,7 @@ public final class ChatTerminalView implements TerminalView {
                 new Text(EcosStyle.hoverTip(hover)));
         List<BaseComponent> out = new ArrayList<>();
         for (BaseComponent c : TextComponent.fromLegacyText(ColorUtil.colorize(label))) {
-            c.setClickEvent(click);
+            if(!"info".equals(action))c.setClickEvent(click);
             c.setHoverEvent(hoverEv);
             out.add(c);
         }

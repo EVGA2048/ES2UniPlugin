@@ -130,7 +130,7 @@ public class RegionManager {
     public void cancel(Player p){drafts.remove(p.getUniqueId());editBase.remove(p.getUniqueId());updateDraft(p);}
     private void updateDraft(Player p){if(plugin.getClientUiBridge()!=null)plugin.getClientUiBridge().sendDistrictDraft(p);}
     public String saveDraft(Player p,String name){
-        Draft d=draft(p);if(d==null||!d.closed)return "请先闭合选区";
+        Draft d=draft(p);if(d==null)return "请先创建选区";
         if(!p.getWorld().getName().equals(d.world))return "世界不匹配";
         String err=DistrictPolygon.validate(d.points);if(err!=null)return err;
         Region old=d.target.isBlank()?null:district(d.target);

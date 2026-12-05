@@ -79,9 +79,12 @@ public class LuckyBlockManager {
 
     public String giveTickets(UUID uuid, int n) {
         if (n <= 0) return "数量无效";
-        tickets.put(uuid, getTickets(uuid) + n);
-        save();
-        return null;
+        int before=getTickets(uuid);
+        if(before>Integer.MAX_VALUE-n)return "数量超出上限";
+        tickets.put(uuid,before+n);
+        if(save())return null;
+        if(before==0)tickets.remove(uuid);else tickets.put(uuid,before);
+        return "发放记录保存失败";
     }
 
     public String claim(Player player) {
@@ -340,7 +343,7 @@ public class LuckyBlockManager {
         ensureDay();
     }
 
-    private void save() {
+    private boolean save() {
         FileConfiguration cfg = new YamlConfiguration();
         cfg.set("day", day);
         List<String> list = new ArrayList<>();
@@ -349,7 +352,11 @@ public class LuckyBlockManager {
         for (var e : tickets.entrySet()) {
             if (e.getValue() > 0) cfg.set("tickets." + e.getKey(), e.getValue());
         }
-        try { cfg.save(dataFile); }
-        catch (IOException e) { plugin.getLogger().warning("lucky.yml 保存失败: " + e.getMessage()); }
+        try {
+            File temp=new File(dataFile.getParentFile(),"lucky.yml.tmp");cfg.save(temp);
+            try{java.nio.file.Files.move(temp.toPath(),dataFile.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
+            catch(java.nio.file.AtomicMoveNotSupportedException ex){java.nio.file.Files.move(temp.toPath(),dataFile.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+            return true;
+        }catch(IOException e){plugin.getLogger().warning("lucky.yml 保存失败: " + e.getMessage());return false;}
     }
 }

@@ -154,9 +154,9 @@ public final class InventoryTerminalView implements TerminalView, Listener {
                 if (plain != null && !plain.isBlank()) lore.add("&7" + plain);
             }
             if (!lore.isEmpty()) lore.add(" ");
-            lore.add("&8点击执行");
+            if(!"info".equals(button.id()))lore.add("&8点击执行");
             inv.setItem(slot, item(icon(button.id()), brighten(button.label()), lore, false));
-            holder.clicks.put(slot, new Click(button.id(), button.raw()));
+            if(!"info".equals(button.id()))holder.clicks.put(slot, new Click(button.id(), button.raw()));
         }
 
         // 翻页 / 页码
@@ -272,6 +272,7 @@ public final class InventoryTerminalView implements TerminalView, Listener {
             case "skillshop" -> Material.ENCHANTED_BOOK;
             case "link" -> Material.ENDER_CHEST;
             case "list.back" -> Material.ARROW;
+            case "info" -> Material.PAPER;
             case "close" -> Material.BARRIER;
             default -> id.startsWith("music.") ? Material.JUKEBOX
                     : id.startsWith("hotel") || id.startsWith("room.") ? Material.RED_BED

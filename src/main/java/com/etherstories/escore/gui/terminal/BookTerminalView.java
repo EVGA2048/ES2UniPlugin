@@ -140,7 +140,7 @@ public final class BookTerminalView implements TerminalView {
         HoverEvent hoverEv = new HoverEvent(HoverEvent.Action.SHOW_TEXT,
                 new Text(EcosStyle.hoverTip(hover)));
         for (BaseComponent c : TextComponent.fromLegacyText(ColorUtil.colorize(label))) {
-            c.setClickEvent(click);
+            if(!"info".equals(action))c.setClickEvent(click);
             c.setHoverEvent(hoverEv);
             bits.add(c);
         }

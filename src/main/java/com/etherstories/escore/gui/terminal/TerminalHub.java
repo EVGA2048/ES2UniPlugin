@@ -87,6 +87,7 @@ public final class TerminalHub {
     }
 
     public void launch(Player player) {
+        if(plugin.getAnvilInputGUI().isInInput(player))plugin.getAnvilInputGUI().discard(player);
         TerminalSession session = sessions.computeIfAbsent(player.getUniqueId(), id -> new TerminalSession());
         session.reset("home-screen");
         open(player);
@@ -211,7 +212,7 @@ public final class TerminalHub {
 
     /** 隐藏指令 /ecos _t <actionId> [raw] */
     public void click(Player player, String actionId, String raw) {
-        if (actionId == null || actionId.isBlank()) return;
+        if (actionId == null || actionId.isBlank() || actionId.equals("info")) return;
         TerminalSession session = sessions.get(player.getUniqueId());
         if (session == null) {
             open(player);

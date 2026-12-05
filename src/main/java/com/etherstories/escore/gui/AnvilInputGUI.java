@@ -337,6 +337,11 @@ public class AnvilInputGUI {
     }
 
     public void cancel(Player player) {
+        discard(player);
+        resumeBook(player, null);
+    }
+
+    public void discard(Player player) {
         pending.remove(player.getUniqueId());
         jobDrafts.remove(player.getUniqueId());
         estatePriceUnit.remove(player.getUniqueId());
@@ -347,7 +352,6 @@ public class AnvilInputGUI {
         stationRename.remove(player.getUniqueId());
         bcEdit.remove(player.getUniqueId());
         typeRename.remove(player.getUniqueId());
-        resumeBook(player, null);
     }
 
     /** True if text is empty or still the placeholder. */
@@ -799,6 +803,7 @@ public class AnvilInputGUI {
 
     private void confirmGrant(Player player, InputState state) {
         String kind = grantKind.remove(player.getUniqueId());
+        if (!player.hasPermission("es2uni.admin")) return;
         if (isBlankOrPlaceholder(state)) {
             player.sendMessage(ColorUtil.colorize("&8[ECOS] &7已取消"));
             Bukkit.getScheduler().runTask(plugin, () -> plugin.getAdminGrantGUI().open(player));
@@ -823,6 +828,7 @@ public class AnvilInputGUI {
             Bukkit.getScheduler().runTask(plugin, () -> plugin.getAdminGrantGUI().open(player));
             return;
         }
+        if(n<1||n>10000){player.sendMessage("[ECOS] 数量须为 1–10000");resumeBook(player,"admin-grant");return;}
         String name = t.getName() != null ? t.getName() : parts[0];
         if ("lucky".equals(kind)) {
             plugin.getLuckyBlockManager().giveTickets(t.getUniqueId(), n);

@@ -85,15 +85,10 @@ public class GUIListener implements Listener {
     public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
 
-        if (plugin.getAnvilInputGUI().isInInput(player)) {
-            event.setCancelled(true);
-            return;
-        }
-
         Inventory top = event.getView().getTopInventory();
         String title = viewTitle(event);
         String kind = EcosHolder.kindOf(player, top);
-        if (kind == null) kind = EcosHolder.kindFromItem(event.getCurrentItem());
+        if (kind == null && event.getRawSlot() >= 0 && event.getRawSlot() < top.getSize() && top.getType() == org.bukkit.event.inventory.InventoryType.CHEST) kind = EcosHolder.kindFromItem(event.getCurrentItem());
         if (kind == null) {
             dispatchByTitle(event, player, title);
             return;

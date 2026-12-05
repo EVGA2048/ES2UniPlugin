@@ -180,7 +180,7 @@ final class ListPages {
         List<TerminalButton> out = new ArrayList<>();
         out.add(back());
         if (!plugin.getEssentialsHook().isEnabled()) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "需要 EssentialsX"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "需要 EssentialsX"));
             return out;
         }
         List<String> homes = plugin.getEssentialsHook().getHomes(player);
@@ -213,7 +213,7 @@ final class ListPages {
         }
         List<UUID> list = plugin.getFriendManager().getFriends(player.getUniqueId());
         if (list.isEmpty() && reqs.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "还没有好友"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "还没有好友"));
         for (UUID id : list) {
             var op = Bukkit.getOfflinePlayer(id);
             String name = op.getName() == null ? "?" : op.getName();
@@ -235,7 +235,7 @@ final class ListPages {
         out.add(TerminalButton.of("mail.name", EcosStyle.BOOK_ORANGE + "输入名字", "离线也可写"));
         List<MailManager.Mail> box = plugin.getMailManager().getMails(player.getUniqueId());
         if (box.isEmpty()) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "没有邮件"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "没有邮件"));
             return out;
         }
         for (int i = box.size() - 1; i >= 0; i--) {
@@ -261,7 +261,7 @@ final class ListPages {
                     t.getPing() + "ms", t.getName()));
             n++;
         }
-        if (n == 0) out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "没有其他人"));
+        if (n == 0) out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "没有其他人"));
         return out;
     }
 
@@ -271,7 +271,7 @@ final class ListPages {
         List<NoticeManager.Notice> all = new ArrayList<>(plugin.getNoticeManager().getNotices());
         Collections.reverse(all);
         if (all.isEmpty()) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "暂无公告"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "暂无公告"));
             return out;
         }
         for (int i = 0; i < all.size(); i++) {
@@ -289,7 +289,7 @@ final class ListPages {
         out.add(TerminalButton.of("wp.add", EcosStyle.BOOK_JIQING + "收藏脚下", "聊天输入名称"));
         List<WaypointManager.Waypoint> list = plugin.getWaypointManager().get(player.getUniqueId());
         if (list.isEmpty()) {
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "还没有坐标"));
+            out.add(TerminalButton.of("info", EcosStyle.BOOK_MUTED + "还没有坐标"));
             return out;
         }
         for (WaypointManager.Waypoint wp : list) {

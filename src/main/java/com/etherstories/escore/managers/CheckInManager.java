@@ -119,6 +119,15 @@ public class CheckInManager {
         save();
     }
 
+    public boolean grantMakeupTickets(UUID uuid,int amount){
+        int before=getMakeupTickets(uuid);
+        if(amount<=0||before>Integer.MAX_VALUE-amount)return false;
+        makeupTickets.put(uuid,before+amount);
+        if(save())return true;
+        if(before==0)makeupTickets.remove(uuid);else makeupTickets.put(uuid,before);
+        return false;
+    }
+
     /**
      * 用补签券补某一天（不含今天、不含未来；最多回溯 60 天）。
      * @return 错误信息；null 成功
@@ -191,7 +200,7 @@ public class CheckInManager {
         }
     }
 
-    private void save() {
+    private boolean save() {
         FileConfiguration cfg = new YamlConfiguration();
         Set<UUID> all = new HashSet<>();
         all.addAll(lastCheckIn.keySet());
@@ -208,8 +217,11 @@ public class CheckInManager {
             int mk = makeupTickets.getOrDefault(uuid, 0);
             if (mk > 0) cfg.set(k + ".makeup", mk);
         }
-        try { cfg.save(dataFile); } catch (IOException e) {
-            plugin.getLogger().warning("checkin.yml 保存失败: " + e.getMessage());
-        }
+        try {
+            File temp=new File(dataFile.getParentFile(),"checkin.yml.tmp");cfg.save(temp);
+            try{java.nio.file.Files.move(temp.toPath(),dataFile.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
+            catch(java.nio.file.AtomicMoveNotSupportedException ex){java.nio.file.Files.move(temp.toPath(),dataFile.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+            return true;
+        }catch(IOException e){plugin.getLogger().warning("checkin.yml 保存失败: "+e.getMessage());return false;}
     }
 }
