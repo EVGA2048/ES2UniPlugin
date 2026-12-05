@@ -1,5 +1,5 @@
 name: ES2UniPlugin
-version: 1.20.91
+version: 1.20.92
 main: com.etherstories.escore.ES2UniPlugin
 api-version: "1.21"
 description: EtherStories Unified Plugin — ECOS Terminal

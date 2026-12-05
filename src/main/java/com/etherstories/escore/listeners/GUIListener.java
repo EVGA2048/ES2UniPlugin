@@ -1740,7 +1740,7 @@ public class GUIListener implements Listener {
         if (slot == InsuranceGUI.SLOT_CLAIM) {
             String err = plugin.getInsuranceManager().requestClaim(player);
             player.sendMessage(ColorUtil.colorize(err == null
-                    ? "&8[保险] &a理赔完成"
+                    ? "&8[保险] &a资产恢复完成"
                     : "&8[保险] &c" + err));
             Bukkit.getScheduler().runTask(plugin, () -> gui.open(player));
             return;

@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 背包保险：保障范围内的死亡掉落托管、自动理赔及历史备份。
+ * 背包保险：整合包更新后的玩家资产恢复。
  */
 public class InsuranceManager {
 
@@ -92,6 +92,43 @@ public class InsuranceManager {
     private record Entitlement(long time, DeathCover cover, ItemStack[] items) {}
     private final Map<UUID,Entitlement> entitlements = new LinkedHashMap<>();
     private final Map<UUID,Long> lastPaid = new LinkedHashMap<>();
+    private final Map<UUID,Backup> recoveryBackups=new LinkedHashMap<>();
+    private final Map<UUID,Long> lastRestored=new LinkedHashMap<>();
+    private final Map<UUID,Long> attemptWindow=new LinkedHashMap<>();
+    private final Map<UUID,Integer> attempts=new LinkedHashMap<>();
+    private final Map<UUID,Long> lastAlert=new LinkedHashMap<>();
+    private String recoveryId="";
+    private boolean recoveryOpen;
+    private boolean recoveryClosed;
+    private long recoveryPrepared;
+    public String recoveryId(){return recoveryId;}
+    public boolean recoveryOpen(){return recoveryOpen;}
+    public String configureRecovery(String action,String id){
+        if(!isEnabled())return "保险未启用";
+        if(id==null||!id.matches("[A-Za-z0-9._-]{1,64}"))return "更新批次无效";
+        if("prepare".equals(action)){
+            if(!recoveryId.isBlank()&&!recoveryClosed)return "请先关闭当前恢复批次";
+            if(id.equals(recoveryId))return "批次已存在";
+            var previous=new LinkedHashMap<>(recoveryBackups);
+            String oldId=recoveryId;long oldTime=recoveryPrepared;boolean oldClosed=recoveryClosed;
+            recoveryBackups.clear();
+            for(var e:histories.entrySet()){
+                Backup b=e.getValue().stream().max(java.util.Comparator.comparingLong(v->v.time)).orElse(null);
+                if(b!=null&&b.itemCount()>0&&b.time>lastRestored.getOrDefault(e.getKey(),0L))recoveryBackups.put(e.getKey(),b);
+            }
+            recoveryId=id;recoveryPrepared=System.currentTimeMillis();recoveryClosed=false;
+            if(!saveDurable()){recoveryBackups.clear();recoveryBackups.putAll(previous);recoveryId=oldId;recoveryPrepared=oldTime;recoveryClosed=oldClosed;return "恢复批次保存失败";}
+            return null;
+        }
+        if(!id.equals(recoveryId))return "恢复批次不存在";
+        if("open".equals(action)&&recoveryClosed)return "恢复批次已关闭";
+        if("open".equals(action)||"close".equals(action)){
+            boolean old=recoveryOpen,oldClosed=recoveryClosed;recoveryOpen="open".equals(action);recoveryClosed=!recoveryOpen;
+            if(!saveDurable()){recoveryOpen=old;recoveryClosed=oldClosed;return "恢复批次保存失败";}
+            return null;
+        }
+        return "操作无效";
+    }
     public long cooldownRemaining(UUID id) {
         long minutes=Math.max(1,plugin.getConfig().getLong("municipal.insurance.claim-cooldown-minutes",1440));
         return Math.max(0,lastPaid.getOrDefault(id,0L)+minutes*60000L-System.currentTimeMillis());
@@ -100,7 +137,11 @@ public class InsuranceManager {
         if(!isEnabled())return "保险未启用";
         long left=cooldownRemaining(id);
         if(left>0)return "冷却剩余 "+((left+59999)/60000)+" 分钟";
-        return entitlements.containsKey(id)?"可领取":"暂无可领取理赔";
+        if(!recoveryOpen)return "恢复服务未开放";
+        Backup b=recoveryBackups.get(id);
+        if(b==null)return "无更新前备份";
+        if(b.time<=lastRestored.getOrDefault(id,0L))return "本份备份已恢复";
+        return "可申请恢复 · "+b.timeLabel();
     }
 
     public record DeathCover(boolean covered, String kind, String place) {
@@ -178,30 +219,14 @@ public class InsuranceManager {
         return new DeathCover(false, "none", "");
     }
 
-    public void onDeath(org.bukkit.event.entity.PlayerDeathEvent event) {
-        if (!isEnabled()) return;
-        Player player=event.getEntity();
-        UUID id=player.getUniqueId();
-        DeathCover cover=inspect(player.getLocation());
-        lastDeath.put(id,cover);
-        backup(player,true);
-        // Escrow actual drops, not arbitrary history. Do not escrow a second death while an entitlement exists.
-        if(!cover.covered() || event.getKeepInventory() || event.getDrops().isEmpty()
-                || cooldownRemaining(id)>0 || entitlements.containsKey(id))return;
-        ItemStack[] drops=event.getDrops().stream().filter(i->i!=null&&!i.getType().isAir())
-                .map(ItemStack::clone).toArray(ItemStack[]::new);
-        if(drops.length==0)return;
-        entitlements.put(id,new Entitlement(System.currentTimeMillis(),cover,drops));
-        if(!saveDurable()){entitlements.remove(id);return;}
-        event.getDrops().clear();
-    }
-
     public void backup(Player player) {
         backup(player, false);
     }
 
     public void backup(Player player, boolean force) {
         if (!isEnabled()) return;
+        Backup pinned=recoveryBackups.get(player.getUniqueId());
+        if(!recoveryClosed && !recoveryId.isBlank() && pinned!=null && pinned.time>lastRestored.getOrDefault(player.getUniqueId(),0L))return;
         PlayerInventory inv = player.getInventory();
         ItemStack[] storage = cloneArr(inv.getStorageContents());
         ItemStack[] armor = cloneArr(inv.getArmorContents());
@@ -221,62 +246,84 @@ public class InsuranceManager {
     }
 
     public String requestClaim(Player player) {
-        if (!isEnabled()) return "保险未启用";
-        UUID uuid=player.getUniqueId();
-        long left=cooldownRemaining(uuid);
-        if(left>0)return claimStatus(uuid);
-        Entitlement e=entitlements.get(uuid);
-        if(e==null)return "暂无可领取理赔";
-        if(player.isDead())return "请在重生后领取";
-        // Simulate insertion into the storage inventory before consuming the entitlement.
-        ItemStack[] result=cloneArr(player.getInventory().getStorageContents());
-        List<ItemStack> remainder=new ArrayList<>();
-        int inserted=0;
-        for(ItemStack item:e.items()) {
-            int remaining=item.getAmount();
-            for(int i=0;i<result.length&&remaining>0;i++){
-                ItemStack slot=result[i];
-                if(slot==null||slot.getType().isAir()||!slot.isSimilar(item))continue;
-                int add=Math.min(remaining,Math.max(0,slot.getMaxStackSize()-slot.getAmount()));
-                slot.setAmount(slot.getAmount()+add);remaining-=add;
-            }
-            for(int i=0;i<result.length&&remaining>0;i++){
-                if(result[i]!=null&&!result[i].getType().isAir())continue;
-                int add=Math.min(remaining,item.getMaxStackSize());
-                result[i]=item.clone();result[i].setAmount(add);remaining-=add;
-            }
-            inserted+=item.getAmount()-remaining;
-            if(remaining>0){ItemStack rest=item.clone();rest.setAmount(remaining);remainder.add(rest);}
-        }
-        if(inserted==0)return "背包空间不足";
-        if(!remainder.isEmpty()){
-            entitlements.put(uuid,new Entitlement(e.time(),e.cover(),remainder.toArray(ItemStack[]::new)));
-            if(!saveDurable()){entitlements.put(uuid,e);return "理赔记录保存失败";}
-            player.getInventory().setStorageContents(result);player.updateInventory();
-            return "部分物品已领取，剩余物品待领取";
-        }
-        String id=String.valueOf(nextClaimId++);
+        UUID id=player.getUniqueId();
         long now=System.currentTimeMillis();
-        Claim c=new Claim(id,uuid,player.getName(),now,"APPROVED");
-        c.covered=true;c.coverKind=e.cover().kind();c.coverPlace=e.cover().place();c.settledItems=cloneArr(e.items());
-        Long previous=lastPaid.put(uuid,now);
-        entitlements.remove(uuid);claims.put(id,c);
-        if(!saveDurable()){
-            claims.remove(id);entitlements.put(uuid,e);
-            if(previous==null)lastPaid.remove(uuid);else lastPaid.put(uuid,previous);
-            return "理赔记录保存失败";
+        long start=attemptWindow.getOrDefault(id,0L);
+        if(now-start>=300000L){attemptWindow.put(id,now);attempts.put(id,0);}
+        int count=attempts.merge(id,1,Integer::sum);
+        boolean frequent=count>=3 || cooldownRemaining(id)>0;
+        audit(player,"INSURANCE_REQUEST","batch="+recoveryId+" attempts="+count);
+        notifyAdmins(player,"保险申请 · "+player.getName()+" · "+recoveryId,false);
+        if(frequent){
+            audit(player,"INSURANCE_FREQUENT","batch="+recoveryId+" attempts="+count+" cooldown="+cooldownRemaining(id));
+            if(now-lastAlert.getOrDefault(id,0L)>=60000L){
+                lastAlert.put(id,now);
+                notifyAdmins(player,"频繁保险申请 · "+player.getName()+" · "+count+" 次",true);
+            }
         }
-        player.getInventory().setStorageContents(result);
-        player.updateInventory();
-        double pay=compensation();
-        String payout=pay>0&&plugin.getVaultHook().isEnabled()?plugin.getVaultHook().deposit(player,pay):"未启用货币赔付";
-        String details="保险理赔 #"+id+" "+player.getName()+" / "+e.cover().place()+" / "+e.items().length+" 组物品 / "+(payout==null?"赔付 "+pay:payout);
-        plugin.getLogger().info(details);
-        if(plugin.getAuditLogManager()!=null)plugin.getAuditLogManager().log(player,"INSURANCE_CLAIM",details);
-        for(Player admin:Bukkit.getOnlinePlayers())
-            if(!admin.getUniqueId().equals(uuid)&&(admin.hasPermission("es2uni.admin")||admin.isOp()))
-                admin.sendMessage(com.etherstories.escore.utils.ColorUtil.colorize("&8[保险] &f"+details));
-        return payout!=null && pay>0 && plugin.getVaultHook().isEnabled()?"物品已领取，货币赔付未完成":null;
+        String error=restoreUpgrade(player);
+        audit(player,error==null?"INSURANCE_RESTORED":"INSURANCE_RESULT",
+                "batch="+recoveryId+" result="+(error==null?"SUCCESS":error));
+        if(error==null)notifyAdmins(player,"保险恢复完成 · "+player.getName()+" · "+recoveryId,false);
+        return error;
+    }
+
+    private void audit(Player player,String action,String detail){
+        if(plugin.getAuditLogManager()!=null)plugin.getAuditLogManager().logRequired(player,action,detail);
+        else plugin.getLogger().info(action+" "+player.getUniqueId()+" "+detail);
+    }
+    private void notifyAdmins(Player actor,String text,boolean warning){
+        for(Player admin:Bukkit.getOnlinePlayers()){
+            if(admin.getUniqueId().equals(actor.getUniqueId())||!admin.hasPermission("es2uni.admin"))continue;
+            var bridge=plugin.getClientUiBridge();
+            if(bridge==null||!bridge.adminNotice(admin,warning?"保险异常申请":"保险",text))
+                admin.sendMessage(com.etherstories.escore.utils.ColorUtil.colorize("&8[保险] &f"+text));
+        }
+    }
+    private boolean isAccessItem(ItemStack item){
+        return item.hasItemMeta() && item.getItemMeta().getPersistentDataContainer().has(
+                new org.bukkit.NamespacedKey(plugin,"ecos_terminal"),org.bukkit.persistence.PersistentDataType.BYTE);
+    }
+    private String restoreUpgrade(Player player){
+        UUID id=player.getUniqueId();
+        if(!isEnabled())return "保险未启用";
+        if(cooldownRemaining(id)>0)return claimStatus(id);
+        if(!recoveryOpen)return "恢复服务未开放";
+        Backup b=recoveryBackups.get(id);
+        if(b==null)return "无更新前备份";
+        if(b.time<=lastRestored.getOrDefault(id,0L))return "本份备份已恢复";
+        if(player.isDead())return "请在重生后恢复";
+        // Never overwrite valuable post-update items. The ECOS terminal is a replaceable access item.
+        for(ItemStack i:player.getInventory().getContents())
+            if(i!=null&&!i.getType().isAir()&&!isAccessItem(i))return "当前背包含有物品，请先联系管理员";
+        long now=System.currentTimeMillis();
+        Long oldPaid=lastPaid.put(id,now),oldRestored=lastRestored.put(id,b.time);
+        String claimId=String.valueOf(nextClaimId++);
+        Claim c=new Claim(claimId,id,player.getName(),now,"RESTORING");
+        c.coverKind="upgrade";c.coverPlace=recoveryId;c.covered=true;
+        var settled=new ArrayList<ItemStack>();for(ItemStack item:b.contents)if(item!=null)settled.add(item.clone());for(ItemStack item:b.armor)if(item!=null)settled.add(item.clone());if(b.offhand!=null)settled.add(b.offhand.clone());c.settledItems=settled.toArray(ItemStack[]::new);
+        claims.put(claimId,c);
+        if(!saveDurable()){
+            claims.remove(claimId);
+            if(oldPaid==null)lastPaid.remove(id);else lastPaid.put(id,oldPaid);
+            if(oldRestored==null)lastRestored.remove(id);else lastRestored.put(id,oldRestored);
+            return "恢复记录保存失败";
+        }
+        try {
+            restore(player,b);
+            player.saveData();
+            c.status="APPROVED";
+        }catch(RuntimeException ex){
+            c.status="REVIEW_REQUIRED";saveDurable();
+            audit(player,"INSURANCE_REVIEW","claim="+claimId+" restore failed");
+            return "恢复未完成，请联系管理员";
+        }
+        double amount=compensation();
+        String payout=amount>0?plugin.getVaultHook().deposit(player,amount):null;
+        if(payout!=null)c.status="PAYOUT_REQUIRED";
+        if(!saveDurable())return "物品已恢复，结算记录待核对";
+        audit(player,"INSURANCE_SETTLEMENT","claim="+claimId+" snapshot="+b.time+" items="+b.itemCount()+" payout="+(payout==null?amount:payout));
+        return payout==null?null:"物品已恢复，货币赔付未完成";
     }
 
     /** 管理批准：backupIndex 为历史列表下标；-1 = 最新。 */
@@ -295,7 +342,11 @@ public class InsuranceManager {
         if (target == null || !target.isOnline()) return "玩家不在线，无法恢复";
 
         Backup b = hist.get(idx);
+        if(b.time<=lastRestored.getOrDefault(c.player,0L))return "本份备份已恢复";
         restore(target, b);
+        lastRestored.put(c.player,b.time);
+        lastPaid.put(c.player,System.currentTimeMillis());
+        audit(admin,"INSURANCE_LEGACY_RESTORE","claim="+claimId+" player="+c.player+" snapshot="+b.time);
         double pay = compensation();
         if (pay > 0 && plugin.getVaultHook().isEnabled()) {
             plugin.getVaultHook().deposit(target, pay);
@@ -329,7 +380,7 @@ public class InsuranceManager {
         inv.clear();
         if (b.contents != null) inv.setStorageContents(cloneArr(b.contents));
         if (b.armor != null) inv.setArmorContents(cloneArr(b.armor));
-        if (b.offhand != null) inv.setItemInOffHand(b.offhand.clone());
+        inv.setItemInOffHand(b.offhand == null ? null : b.offhand.clone());
         player.updateInventory();
     }
 
@@ -357,6 +408,17 @@ public class InsuranceManager {
         if (!dataFile.exists()) return;
         FileConfiguration cfg = YamlConfiguration.loadConfiguration(dataFile);
         nextClaimId = cfg.getInt("next-claim-id", 1);
+        recoveryId=cfg.getString("recovery.id","");
+        recoveryOpen=cfg.getBoolean("recovery.open",false);recoveryClosed=cfg.getBoolean("recovery.closed",false);
+        recoveryPrepared=cfg.getLong("recovery.prepared",0);
+        ConfigurationSection frozen=cfg.getConfigurationSection("recovery.backups");
+        if(frozen!=null)for(String key:frozen.getKeys(false))try{
+            var entry=frozen.getConfigurationSection(key);
+            if(entry!=null)recoveryBackups.put(UUID.fromString(key),readBackup(entry));
+        }catch(RuntimeException ex){plugin.getLogger().warning("恢复备份读取失败: "+key);}
+        ConfigurationSection restored=cfg.getConfigurationSection("last-restored");
+        if(restored!=null)for(String key:restored.getKeys(false))try{lastRestored.put(UUID.fromString(key),restored.getLong(key));}catch(IllegalArgumentException ignored){}
+
         ConfigurationSection paid=cfg.getConfigurationSection("last-paid");
         if(paid!=null)for(String key:paid.getKeys(false))try{lastPaid.put(UUID.fromString(key),paid.getLong(key));}catch(IllegalArgumentException ignored){}
         ConfigurationSection rights=cfg.getConfigurationSection("entitlements");
@@ -455,6 +517,14 @@ public class InsuranceManager {
     private boolean saveDurable() {
         FileConfiguration cfg = new YamlConfiguration();
         cfg.set("next-claim-id", nextClaimId);
+        cfg.set("recovery.id",recoveryId);cfg.set("recovery.open",recoveryOpen);cfg.set("recovery.closed",recoveryClosed);cfg.set("recovery.prepared",recoveryPrepared);
+        for(var e:lastRestored.entrySet())cfg.set("last-restored."+e.getKey(),e.getValue());
+        for(var e:recoveryBackups.entrySet()){
+            String key="recovery.backups."+e.getKey()+".";
+            Backup b=e.getValue();
+            cfg.set(key+"time",b.time);cfg.set(key+"storage",java.util.Arrays.asList(b.contents));
+            cfg.set(key+"armor",java.util.Arrays.asList(b.armor));cfg.set(key+"offhand",b.offhand);
+        }
         for(var e:lastPaid.entrySet())cfg.set("last-paid."+e.getKey(),e.getValue());
         for(var e:entitlements.entrySet()){
             String key="entitlements."+e.getKey()+".";
@@ -467,8 +537,8 @@ public class InsuranceManager {
                 Backup b = list.get(i);
                 String p = "histories." + e.getKey() + "." + i + ".";
                 cfg.set(p + "time", b.time);
-                cfg.set(p + "storage", b.contents);
-                cfg.set(p + "armor", b.armor);
+                cfg.set(p + "storage", java.util.Arrays.asList(b.contents));
+                cfg.set(p + "armor", java.util.Arrays.asList(b.armor));
                 cfg.set(p + "offhand", b.offhand);
             }
         }

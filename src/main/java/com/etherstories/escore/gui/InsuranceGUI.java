@@ -36,18 +36,11 @@ public class InsuranceGUI {
 
         List<InsuranceManager.Backup> hist = plugin.getInsuranceManager().getHistory(player.getUniqueId());
         InsuranceManager.Backup bak = plugin.getInsuranceManager().getBackup(player.getUniqueId());
-        InsuranceManager.DeathCover death = plugin.getInsuranceManager().lastDeath(player.getUniqueId());
-        String coverLine = death == null ? " &8最近死亡点未记录"
-                : (death.covered() ? " &a最近死亡: " + death.label() : " &7最近死亡: &8" + death.label());
         inv.setItem(SLOT_INFO, ECOSTerminalGUI.item(Material.BOOK,
-                "&b背包清空险 &a免费",
-                List.of(" &7保障范围内死亡可申请理赔",
-                        " &7保障: 公开领地内 / 车站内死亡",
-                        " &7符合条件的死亡掉落将保留至领取",
+                "&b资产恢复",
+                List.of(" &7整合包更新后的背包数据恢复",
                         " &7保留最近 &f" + plugin.getInsuranceManager().historySize() + " &7次备份",
                         " &7恢复物品及赔付 &e" + (int) plugin.getInsuranceManager().compensation(),
-                        "",
-                        coverLine,
                         bak == null ? " &8当前无备份"
                                 : " &7最新: &f" + bak.timeLabel() + " &8(" + bak.itemCount() + "件)",
                         " &7历史份数: &f" + hist.size())));
@@ -58,7 +51,7 @@ public class InsuranceGUI {
                         "&8空包 / 物品骤减不会写入")));
 
         inv.setItem(SLOT_CLAIM, ECOSTerminalGUI.item(Material.TOTEM_OF_UNDYING,
-                "&e申请理赔",
+                "&e申请恢复",
                 List.of("&7"+plugin.getInsuranceManager().claimStatus(player.getUniqueId()))));
 
         List<String> ids = new ArrayList<>();
@@ -81,7 +74,7 @@ public class InsuranceGUI {
                 slot++;
             }
             if (pending.isEmpty()) {
-                inv.setItem(31, ECOSTerminalGUI.item(Material.LIME_DYE, "&7暂无待审理赔", null));
+                inv.setItem(31, ECOSTerminalGUI.item(Material.LIME_DYE, "&7暂无历史待处理申请", null));
             }
         }
         claimSlots.put(player.getUniqueId(), ids);

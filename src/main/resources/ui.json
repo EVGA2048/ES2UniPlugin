@@ -102,6 +102,18 @@
           "columns": 2,
           "style": "list"
         }
+      ],
+      "admin-audit": [
+        {
+          "type": "heading"
+        },
+        {
+          "type": "actions",
+          "columns": 3
+        },
+        {
+          "type": "text"
+        }
       ]
     }
   },
@@ -173,5 +185,6 @@
     },
     "cdnFallback": true
   },
-  "releaseRevision": 1
+  "releaseRevision": 1,
+  "auditRevision": 1
 }

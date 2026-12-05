@@ -131,7 +131,7 @@ public final class TerminalHub {
         List<TerminalPage> out = new ArrayList<>();
         for (String id : List.of("home-screen", "inbox", "contacts-app", "navigation-app",
                 "wallet-app", "property-app", "services-app", "music", "rewards-app",
-                "equipment-app", "discovery-app", "link-app", "account", "admin")) {
+                "equipment-app", "discovery-app", "link-app", "account", "admin", "admin-audit")) {
             if ("link-app".equals(id) && !Bukkit.getPluginManager().isPluginEnabled("ESLink")) continue;
             if (accessible(player,id)) out.add(page(id));
         }

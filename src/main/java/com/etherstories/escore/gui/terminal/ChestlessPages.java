@@ -59,6 +59,8 @@ final class ChestlessPages {
         hub.registerPage(hidden("recycle", "回收站", (p, s) -> recycle(plugin, p)));
         hub.registerPage(hidden("trade", "交易榜", (p, s) -> trade(plugin, p)));
         hub.registerPage(hidden("showcase", "展示", (p, s) -> showcase(plugin, p)));
+        hub.registerPage(hidden("admin-audit","审计日志",
+                (p,session)->auditHeader(plugin,p,session),(p,session)->auditButtons(plugin,p,session)));
         hub.registerPage(hidden("admin-event", "活动管理", (p, s) -> adminEvent(plugin, p)));
         hub.registerPage(hidden("admin-bc", "广播", (p, s) -> adminBcHeader(plugin, p), (p, s) -> adminBc(plugin, p)));
         hub.registerPage(hidden("admin-tax", "税收", (p, s) -> taxHeader(plugin, p), (p, s) -> adminTax(plugin, p)));
@@ -1039,6 +1041,23 @@ final class ChestlessPages {
             p.sendMessage(ColorUtil.colorize(err == null ? "&8[回收站] &a已取回" : "&8[回收站] &c" + err));
             hub.refresh(p);
         });
+        hub.registerAction("audit.refresh",(p,s,raw)->{if(p.hasPermission("es2uni.admin"))hub.refresh(p);});
+        hub.registerAction("audit.older",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            s.put("audit-page",Integer.toString(Math.min(99,auditIndex(s,"audit-page")+1)));hub.refresh(p);
+        });
+        hub.registerAction("audit.newer",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            s.put("audit-page",Integer.toString(Math.max(0,auditIndex(s,"audit-page")-1)));hub.refresh(p);
+        });
+        hub.registerAction("audit.dayback",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            s.put("audit-day",Integer.toString(Math.min(365,auditIndex(s,"audit-day")+1)));s.put("audit-page","0");hub.refresh(p);
+        });
+        hub.registerAction("audit.dayforward",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            s.put("audit-day",Integer.toString(Math.max(0,auditIndex(s,"audit-day")-1)));s.put("audit-page","0");hub.refresh(p);
+        });
         hub.registerAction("ins.bak", (p, s, raw) -> {
             plugin.getInsuranceManager().backup(p);
             var b = plugin.getInsuranceManager().getBackup(p.getUniqueId());
@@ -1049,7 +1068,7 @@ final class ChestlessPages {
         });
         hub.registerAction("ins.claim", (p, s, raw) -> {
             String err = plugin.getInsuranceManager().requestClaim(p);
-            p.sendMessage(ColorUtil.colorize(err == null ? "&8[保险] &a理赔完成" : "&8[保险] &c" + err));
+            p.sendMessage(ColorUtil.colorize(err == null ? "&8[保险] &a资产恢复完成" : "&8[保险] &c" + err));
             hub.refresh(p);
         });
         hub.registerAction("ins.open", (p, s, raw) -> {
@@ -1981,25 +2000,48 @@ final class ChestlessPages {
         return a != null && a.equals(b);
     }
 
+    private static int auditIndex(TerminalSession s,String key){
+        try{return Math.max(0,Integer.parseInt(s.get(key)));}catch(RuntimeException ex){return 0;}
+    }
+    private static List<String> auditHeader(ES2UniPlugin plugin,Player p,TerminalSession s){
+        if(!p.hasPermission("es2uni.admin"))return List.of();
+        var day=java.time.LocalDate.now().minusDays(auditIndex(s,"audit-day"));
+        var page=plugin.getAuditLogManager().readPage(day,auditIndex(s,"audit-page"),12);
+        List<String> lines=new ArrayList<>();
+        lines.add(day+" / 第 "+(auditIndex(s,"audit-page")+1)+" 页");
+        if(!plugin.getAuditLogManager().isEnabled())lines.add("常规审计未启用");
+        if(page.lines().isEmpty())lines.add("暂无记录");
+        else lines.addAll(page.lines());
+        s.put("audit-older",Boolean.toString(page.older()));
+        return lines;
+    }
+    private static List<TerminalButton> auditButtons(ES2UniPlugin plugin,Player p,TerminalSession s){
+        if(!p.hasPermission("es2uni.admin"))return List.of();
+        List<TerminalButton> rows=new ArrayList<>();
+        rows.add(TerminalButton.of("audit.refresh","刷新"));
+        if(auditIndex(s,"audit-day")<365)rows.add(TerminalButton.of("audit.dayback","前一天"));
+        if(auditIndex(s,"audit-day")>0)rows.add(TerminalButton.of("audit.dayforward","后一天"));
+        if(auditIndex(s,"audit-page")>0)rows.add(TerminalButton.of("audit.newer","上一页"));
+        if("true".equals(s.get("audit-older")))rows.add(TerminalButton.of("audit.older","下一页"));
+        return rows;
+    }
+
     private static List<TerminalButton> insurance(ES2UniPlugin plugin, Player p) {
         List<TerminalButton> out = new ArrayList<>();
         out.add(back());
         var im = plugin.getInsuranceManager();
         var hist = im.getHistory(p.getUniqueId());
         var bak = im.getBackup(p.getUniqueId());
-        var death = im.lastDeath(p.getUniqueId());
-        String cover = death == null ? "最近死亡未记录"
-                : (death.covered() ? "保障内 · " + death.label() : death.label());
         out.add(TerminalButton.of("list.back",
-                EcosStyle.BOOK_INK + (bak == null ? "尚无备份" : "最新 " + bak.timeLabel()),
-                cover + " · 历史 " + hist.size() + " 份"));
+                EcosStyle.BOOK_INK + (bak == null ? "尚无备份" : "最新备份 " + bak.timeLabel()),
+                "历史备份 "+hist.size()+" 份"));
         out.add(TerminalButton.of("ins.bak", EcosStyle.BOOK_JIQING + "立即备份", "写入当前背包"));
-        out.add(TerminalButton.of("ins.claim", EcosStyle.BOOK_ORANGE + "申请理赔",
+        out.add(TerminalButton.of("ins.claim", EcosStyle.BOOK_ORANGE + "申请恢复",
                 im.claimStatus(p.getUniqueId())));
         if (p.hasPermission("es2uni.admin")) {
             var pending = im.pendingClaims();
             if (pending.isEmpty())
-                out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "无待审理赔"));
+                out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "无历史待处理申请"));
             for (var c : pending) {
                 String place = c.coverPlace == null || c.coverPlace.isBlank() ? "未记录" : c.coverPlace;
                 out.add(TerminalButton.of("ins.open",

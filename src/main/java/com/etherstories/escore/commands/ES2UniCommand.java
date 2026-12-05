@@ -107,6 +107,16 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
                         + " · " + bridge.version());
             }
 
+            case "insurance" -> {
+                if(!sender.hasPermission("es2uni.admin")){noPerms(sender);return true;}
+                if(args.length!=3){sender.sendMessage("/ecos insurance <prepare|open|close> <批次>");return true;}
+                String operation=args[1].toLowerCase(java.util.Locale.ROOT);
+                String result=plugin.getInsuranceManager().configureRecovery(operation,args[2]);
+                plugin.getAuditLogManager().logRequired(sender instanceof Player p?p:null,"INSURANCE_BATCH",
+                        operation+" "+args[2]+" "+(result==null?"SUCCESS":result));
+                sender.sendMessage(result==null?"[保险] 恢复批次已更新: "+args[2]:"[保险] "+result);
+            }
+
             case "audit" -> {
                 if (!sender.hasPermission("es2uni.admin")) { noPerms(sender); return true; }
                 if (!plugin.getAuditLogManager().isEnabled()) {
@@ -2828,7 +2838,7 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
                     "wp", "waypoint", "estate", "hotel", "territory", "aura", "particle", "particles", "kit", "music",
                     "reload", "uireload", "broadcast", "give", "claim", "tpsalert", "admin",
                     "region", "weapon", "skill", "skillshop", "kitadmin", "kits",
-                    "audit", "tradereport", "taxreport", "reports", "report",
+                    "audit", "insurance", "tradereport", "taxreport", "reports", "report",
                     "showcase", "machine", "lucky", "guide", "newbie",
                     "municipal", "muni", "city", "transit", "rail", "metro", "pve"));
             if (!plugin.getConfigManager().isEstateEnabled())

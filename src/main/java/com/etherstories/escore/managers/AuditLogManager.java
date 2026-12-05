@@ -17,7 +17,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 管理员操作审计日志。默认关闭（不占磁盘）；config audit.enabled=true 才写入。
+ * 操作审计日志。资产恢复记录始终保留。
  */
 public class AuditLogManager {
 
@@ -35,7 +35,7 @@ public class AuditLogManager {
     }
 
     public boolean isEnabled() {
-        return plugin.getConfig().getBoolean("audit.enabled", false);
+        return plugin.getConfig().getBoolean("audit.enabled", true);
     }
 
     public void log(Player actor, String action, String detail) {
@@ -47,10 +47,24 @@ public class AuditLogManager {
 
     public void logRaw(String actorName, String actorUuid, String action, String detail) {
         if (!isEnabled()) return;
+        append(actorName,actorUuid,action,detail);
+    }
+
+    public void logRequired(Player actor,String action,String detail) {
+        append(actor==null?"CONSOLE":actor.getName(),actor==null?"-":actor.getUniqueId().toString(),action,detail);
+    }
+
+    private static String safe(String text,int max){
+        if(text==null)return "";
+        String clean=text.replaceAll("[\\p{Cntrl}]"," ").replace('|','/');
+        return clean.length()>max?clean.substring(0,max):clean;
+    }
+
+    private synchronized void append(String actorName,String actorUuid,String action,String detail) {
+        actorName=safe(actorName,64);actorUuid=safe(actorUuid,64);action=safe(action,64);detail=safe(detail,2048);
         String line = TS.format(LocalDateTime.now()) + " | " + actorName + " (" + actorUuid + ") | "
                 + action + (detail == null || detail.isBlank() ? "" : " | " + detail);
-        recent.add(line);
-        while (recent.size() > MEMORY_CAP) recent.remove(0);
+        synchronized(recent){recent.add(line);while(recent.size()>MEMORY_CAP)recent.remove(0);}
 
         if (!dir.exists() && !dir.mkdirs()) {
             plugin.getLogger().warning("无法创建审计目录: " + dir.getAbsolutePath());
@@ -74,14 +88,30 @@ public class AuditLogManager {
     }
 
     public List<String> readToday(int limit) {
-        File file = new File(dir, "audit-" + LocalDate.now() + ".log");
-        if (!file.exists()) return List.of();
-        try {
-            List<String> all = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
-            int from = Math.max(0, all.size() - Math.max(1, limit));
-            return all.subList(from, all.size());
-        } catch (IOException e) {
-            return List.of();
-        }
+        List<String> lines=new ArrayList<>(readPage(LocalDate.now(),0,Math.max(1,Math.min(200,limit))).lines());
+        Collections.reverse(lines);
+        return lines;
+    }
+
+    public record Page(List<String> lines,boolean older) {}
+    public synchronized Page readPage(LocalDate day,int page,int size){
+        int n=Math.max(1,Math.min(200,size));
+        int skip=Math.max(0,Math.min(99,page))*n;
+        File file=new File(dir,"audit-"+day+".log");
+        if(!file.isFile())return new Page(List.of(),false);
+        java.util.ArrayDeque<String> tail=new java.util.ArrayDeque<>();
+        int cap=skip+n+1;
+        try(var reader=Files.newBufferedReader(file.toPath(),StandardCharsets.UTF_8)){
+            String line;
+            while((line=reader.readLine())!=null){
+                if(tail.size()>=cap)tail.removeFirst();
+                tail.addLast(line.length()>600?line.substring(0,600):line);
+            }
+        }catch(IOException ex){plugin.getLogger().warning("读取审计日志失败: "+ex.getMessage());return new Page(List.of(),false);}
+        var it=tail.descendingIterator();
+        for(int i=0;i<skip&&it.hasNext();i++)it.next();
+        List<String> result=new ArrayList<>();
+        while(it.hasNext()&&result.size()<n)result.add(it.next());
+        return new Page(List.copyOf(result),it.hasNext());
     }
 }

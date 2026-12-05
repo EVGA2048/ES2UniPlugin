@@ -12,9 +12,9 @@ All Rights Reserved. See [LICENSE](LICENSE).
 
 ## ECOS 9.5.0
 
-服务端：Paper 1.21.1 / Java 21。配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.7.0（NeoForge 1.21.1）。
+服务端：Paper 1.21.1 / Java 21。配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.7.1（NeoForge 1.21.1）。
 
-构建：`mvn package`。产物：`target/ES2UniPlugin-1.20.91.jar`。替换旧插件后重启服务器，不同时加载多个版本。
+构建：`mvn package`。产物：`target/ES2UniPlugin-1.20.92.jar`。替换旧插件后重启服务器，不同时加载多个版本。
 
 ## 界面与协议
 
@@ -29,7 +29,13 @@ All Rights Reserved. See [LICENSE](LICENSE).
 
 AllMusic 负责播放、费用及队列管理。ECOS 同步曲目、封面、歌词和进度；菜单搜索异步调用 AllMusic API，分页结果通过 SCREEN 下发，点歌请求沿用原有命令校验。未安装新版客户端时保留原输入方式。
 
-## 保险
+## 资产恢复
 
-`municipal.insurance.claim-cooldown-minutes` 默认 1440。保障范围内且符合领取条件的死亡掉落将托管至领取，不再生成同一批掉落物。剩余背包容量不足时允许分次领取，全部领取后结算赔付及冷却。保留原有历史备份与历史待处理申请。
-保险记录存储于 `insurance.yml`。维护时应同时备份玩家数据、经济数据和保险记录。
+保险用于整合包升级后玩家背包数据覆盖，不改变死亡掉落规则。
+更新前停止玩家交易和物品转移，备份完整世界、玩家数据、经济数据及插件数据；执行 `/ecos insurance prepare <batch>` 固定最新历史备份。更新后执行 `/ecos insurance open <batch>` 开放自助恢复，结束后执行 `/ecos insurance close <batch>`。
+每份快照仅可恢复一次；恢复要求当前背包无其他物品（ECOS 接入道具除外），默认冷却 1440 分钟。恢复申请、拒绝、频繁申请和结算均写入审计日志。遗留待处理申请及旧版托管物品记录保留在 insurance.yml。
+
+## 审计日志
+
+管理员书签“审计日志”支持按日期、分页及刷新查看。文件位于 `plugins/ES2UniPlugin/audit/audit-YYYY-MM-DD.log`。
+`audit.enabled: true` 启用常规审计；资产恢复审计不受该开关限制。在线管理员通过原版通知或聊天接收申请及频繁申请提醒。

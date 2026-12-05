@@ -56,8 +56,6 @@ municipal:
     history-size: 5
     compensation: 10000
     claim-cooldown-minutes: 1440
-    cover-territory: true
-    cover-transit: true
 
 # ── 税收（终端 → 税收设置 可改开关/税率）────────────────────────
 # rate: 0.05 = 加收 5%（付款方/买家多付；收款方仍收本金）
@@ -85,7 +83,7 @@ tax-report:
 # ── 管理员审计日志（默认关闭，不占磁盘）────────────────────────
 # 开启后写入 plugins/ES2UniPlugin/audit/audit-日期.log
 audit:
-  enabled: false
+  enabled: true
 
 # ── 异常登录日志（换 IP / 被拒 / 网页新 IP / 握手未进服）────────
 # 写入 plugins/ES2UniPlugin/login-log.yml 与 logs/login-日期.log

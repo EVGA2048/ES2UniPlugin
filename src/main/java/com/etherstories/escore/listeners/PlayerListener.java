@@ -129,7 +129,7 @@ public class PlayerListener implements Listener {
         event.setQuitMessage(ColorUtil.colorize(msg));
     }
 
-    @EventHandler(priority=org.bukkit.event.EventPriority.HIGHEST)
+    @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         String cause = event.getDeathMessage() != null
@@ -141,7 +141,6 @@ public class PlayerListener implements Listener {
                 loc.getWorld().getName(),
                 loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(),
                 cause);
-        plugin.getInsuranceManager().onDeath(event);
     }
 
     @EventHandler
