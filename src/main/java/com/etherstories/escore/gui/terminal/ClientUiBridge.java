@@ -45,6 +45,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     private final Set<UUID> failedPlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, long[]> actionWindow = new ConcurrentHashMap<>();
 
+    private final Set<UUID> districtEditors=ConcurrentHashMap.newKeySet();
     private final Set<UUID> adminToastPlayers=ConcurrentHashMap.newKeySet();
     private final Set<UUID> searchPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> searches = ConcurrentHashMap.newKeySet();
@@ -86,7 +87,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         try { Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, CHANNEL, this); } catch (Throwable ignored) {}
         try { Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, CHANNEL); } catch (Throwable ignored) {}
         if (musicTask != null) musicTask.cancel();
-        musicTask = null; musicPlayers.clear(); searchPlayers.clear(); adminToastPlayers.clear(); searches.clear(); searchTimes.clear();
+        musicTask = null; musicPlayers.clear(); searchPlayers.clear(); adminToastPlayers.clear(); districtEditors.clear(); searches.clear(); searchTimes.clear();
         if (hudTask != null) hudTask.cancel();
         hudTask = null;
         workspacePlayers.clear(); hudPlayers.clear(); hudStates.clear();
@@ -191,6 +192,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             return;
         }
         modPlayers.add(player.getUniqueId());
+        if("true".equals(str(msg,"districtEditor")))districtEditors.add(player.getUniqueId());else districtEditors.remove(player.getUniqueId());
         if("true".equals(str(msg,"adminToast")))adminToastPlayers.add(player.getUniqueId());else adminToastPlayers.remove(player.getUniqueId());
         if ("true".equals(str(msg,"menuSearch"))) searchPlayers.add(player.getUniqueId());
         else searchPlayers.remove(player.getUniqueId());
@@ -257,6 +259,24 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         return send(p,o);
     }
 
+    public void sendDistrictDraft(Player p){
+        if(!useClientUi(p)||!districtEditors.contains(p.getUniqueId()))return;
+        JsonObject o=districtDraft(p);o.addProperty("t","DISTRICT_DRAFT");send(p,o);
+    }
+    private boolean pHasDistrictEditor(Player p){return p.hasPermission("es2uni.admin")&&districtEditors.contains(p.getUniqueId());}
+    private JsonObject districtDraft(Player p){
+        JsonObject o=new JsonObject();
+        var d=plugin.getRegionManager().draft(p);
+        JsonArray points=new JsonArray();o.add("points",points);
+        if(d==null)return o;
+        o.addProperty("world",d.world());o.addProperty("closed",d.closed());o.addProperty("y",d.y());
+        var world=Bukkit.getWorld(d.world());
+        if(world!=null)o.addProperty("dimension",world.getKey().toString());
+        for(var v:d.points()){JsonArray point=new JsonArray();point.add(v.x());point.add(v.z());points.add(point);}
+        var r=plugin.getRegionManager().district(d.target());
+        if(r!=null&&r.hasSpawn()){JsonArray spawn=new JsonArray();spawn.add(r.spawnX());spawn.add(r.spawnZ());o.add("spawn",spawn);}
+        return o;
+    }
     private boolean hudEnabled(String kind) {
         try {
             JsonObject hud = definition.has("hud") ? definition.getAsJsonObject("hud") : new JsonObject();
@@ -346,6 +366,14 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         TerminalHub hub = plugin.getTerminalHub();
         if (hub == null || hub.session(player) == null) return;
         try {
+            if("district.move".equals(action)){
+                if(!pHasDistrictEditor(player)||!"admin-region".equals(hub.session(player).pageId()))return;
+                String[] parts=raw.split(",",-1);
+                if(parts.length!=3)return;
+                String error=plugin.getRegionManager().moveVertex(player,Integer.parseInt(parts[0]),Integer.parseInt(parts[1]),Integer.parseInt(parts[2]));
+                if(error!=null)player.sendMessage("[地区] "+error);
+                hub.refresh(player);return;
+            }
             if(searchPlayers.contains(player.getUniqueId()) && handleMusicAction(player,hub,action,raw))return;
             hub.click(player, action, raw);
         } catch (Throwable t) {
@@ -456,6 +484,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         o.addProperty("t", "SCREEN");
         o.addProperty("page", session == null || session.pageId() == null ? "" : session.pageId());
         o.addProperty("title", page == null ? "ECOS" : plain(page.label()));
+        if(session!=null&&"admin-region".equals(session.pageId())&&pHasDistrictEditor(player))o.add("district",districtDraft(player));
         if(searchPlayers.contains(player.getUniqueId()) && session!=null &&
                 List.of("music","music-search").contains(session.pageId())){
             o.addProperty("menuSearch",true);
@@ -748,6 +777,23 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                 Files.copy(file.toPath(),new File(plugin.getDataFolder(),"ui.audit0."+System.currentTimeMillis()+".json.bak").toPath());
                 Files.write(file.toPath(),nextBytes);
             }
+            if(schema==2&&!next.has("districtRevision")){
+                JsonObject templates=next.getAsJsonObject("templates");
+                if(templates==null){templates=new JsonObject();next.add("templates",templates);}
+                JsonObject pages=templates.getAsJsonObject("pages");
+                if(pages==null){pages=new JsonObject();templates.add("pages",pages);}
+                if(!pages.has("admin-region"))pages.add("admin-region",JsonParser.parseString("[{\"type\":\"heading\"},{\"type\":\"district\"},{\"type\":\"actions\",\"columns\":2}]"));
+                else {
+                    JsonArray pageBlocks=pages.getAsJsonArray("admin-region");
+                    boolean present=false;
+                    for(var b:pageBlocks)if(b.isJsonObject()&&"district".equals(str(b.getAsJsonObject(),"type")))present=true;
+                    if(!present){JsonObject b=new JsonObject();b.addProperty("type","district");pageBlocks.add(b);}
+                }
+                next.addProperty("districtRevision",1);
+                nextBytes=GSON.toJson(next).getBytes(StandardCharsets.UTF_8);
+                Files.copy(file.toPath(),new File(plugin.getDataFolder(),"ui.district0."+System.currentTimeMillis()+".json.bak").toPath());
+                Files.write(file.toPath(),nextBytes);
+            }
             if (schema != 2 || nextBytes.length > MAX_DEFINITION)
                 throw new IllegalArgumentException("unsupported UI schema or size: " + schema);
             definitionBytes = nextBytes;
@@ -804,7 +850,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
-        musicPlayers.remove(id); searchPlayers.remove(id); adminToastPlayers.remove(id); searchTimes.remove(id);
+        musicPlayers.remove(id); searchPlayers.remove(id); adminToastPlayers.remove(id); districtEditors.remove(id); searchTimes.remove(id);
         workspacePlayers.remove(id);
         hudPlayers.remove(id);
         hudStates.remove(id);

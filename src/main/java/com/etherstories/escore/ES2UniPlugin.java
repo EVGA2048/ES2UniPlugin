@@ -238,6 +238,7 @@ public class ES2UniPlugin extends JavaPlugin {
             es2.setTabCompleter(cmd);
         }
         getServer().getPluginManager().registerEvents(new PlayerListener(this), this);
+        getServer().getPluginManager().registerEvents(new com.etherstories.escore.listeners.DistrictSurveyListener(this),this);
 
         try {
         eventListGUI    = new EventListGUI(this);

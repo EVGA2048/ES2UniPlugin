@@ -978,7 +978,7 @@ public class AnvilInputGUI {
             return;
         }
         var rm = plugin.getRegionManager();
-        if (!rm.hasSelection(player.getUniqueId())) {
+        if (!(territory ? rm.hasSelection(player.getUniqueId()) : rm.draft(player)!=null || rm.hasSelection(player.getUniqueId()))) {
             player.sendMessage(ColorUtil.colorize("&8[ECOS] &c先在书页点角点1 / 角点2（脚下）"));
             resumeBook(player, fallback);
             return;

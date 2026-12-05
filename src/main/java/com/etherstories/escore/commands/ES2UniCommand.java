@@ -1006,46 +1006,25 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
         if (args.length < 2) { p.sendMessage(ColorUtil.colorize("&c用法: /ecos region <pos1|pos2|create|delete|list>")); return; }
         RegionManager rm = plugin.getRegionManager();
 
-        switch (args[1].toLowerCase()) {
-            case "pos1" -> {
-                rm.setPos1(p.getUniqueId(), p.getWorld().getName(), p.getLocation().getBlockX(), p.getLocation().getBlockZ());
-                p.sendMessage(ColorUtil.colorize("&8[ECOS] &7地区点1已设置: &f" + p.getLocation().getBlockX() + ", " + p.getLocation().getBlockZ()));
-                displayPos1.put(p.getUniqueId(), new int[]{p.getLocation().getBlockX(), p.getLocation().getBlockY(), p.getLocation().getBlockZ()});
-                displayPos2.remove(p.getUniqueId());
-                startSelectionParticles(p);
-            }
-            case "pos2" -> {
-                rm.setPos2(p.getUniqueId(), p.getWorld().getName(), p.getLocation().getBlockX(), p.getLocation().getBlockZ());
-                p.sendMessage(ColorUtil.colorize("&8[ECOS] &7地区点2已设置: &f" + p.getLocation().getBlockX() + ", " + p.getLocation().getBlockZ()));
-                displayPos2.put(p.getUniqueId(), new int[]{p.getLocation().getBlockX(), p.getLocation().getBlockY(), p.getLocation().getBlockZ()});
-                startSelectionParticles(p);
-                String info = rm.getSelectionInfo(p.getUniqueId());
-                if (info != null) p.sendMessage(ColorUtil.colorize("&8选区: &7" + info));
-            }
-            case "create" -> {
-                if (args.length < 3) { p.sendMessage(ColorUtil.colorize("&c用法: /ecos region create <名称>")); return; }
-                String name = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
-                if (!rm.hasSelection(p.getUniqueId())) {
-                    p.sendMessage(ColorUtil.colorize("&8[ECOS] &7请先设置 pos1 和 pos2")); return;
-                }
-                rm.createDistrict(p.getUniqueId(), name);
-                p.sendMessage(ColorUtil.colorize("&8[ECOS] &7地区 &f" + name + " &7已创建"));
-            }
-            case "delete" -> {
-                if (args.length < 3) { p.sendMessage(ColorUtil.colorize("&c用法: /ecos region delete <名称>")); return; }
-                String name = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
-                boolean ok = rm.deleteByName(name, p.getUniqueId(), true);
-                p.sendMessage(ColorUtil.colorize(ok ? "&8[ECOS] &7地区已删除" : "&8[ECOS] &7未找到该地区"));
-            }
-            case "list" -> {
-                List<RegionManager.Region> districts = rm.getDistricts();
-                if (districts.isEmpty()) { p.sendMessage(ColorUtil.colorize("&8[ECOS] &7暂无地区")); return; }
-                p.sendMessage(ColorUtil.colorize("&8[ECOS] &7地区列表:"));
-                for (RegionManager.Region r : districts)
-                    p.sendMessage(ColorUtil.colorize("  &f" + r.name() + " &8" + r.world() + " (" + r.x1() + "," + r.z1() + ")→(" + r.x2() + "," + r.z2() + ")"));
-            }
-            default -> p.sendMessage(ColorUtil.colorize("&c用法: /ecos region <pos1|pos2|create|delete|list>"));
+        String op=args[1].toLowerCase(java.util.Locale.ROOT);
+        String name=args.length>2?String.join(" ",Arrays.copyOfRange(args,2,args.length)):"";
+        String error=null;
+        var l=p.getLocation();
+        switch(op){
+            case "begin","edit" -> error=rm.begin(p,op.equals("begin")?"":name);
+            case "tool" -> com.etherstories.escore.listeners.DistrictSurveyListener.give(p,plugin);
+            case "add","undo","clear","close" -> error=rm.vertex(p,op,l.getBlockX(),l.getBlockZ());
+            case "cancel" -> rm.cancel(p);
+            case "create","save" -> {if(rm.draft(p)!=null)error=rm.saveDraft(p,name);else if(!rm.createDistrict(p.getUniqueId(),name))error="选区无效";}
+            case "spawn","visible","delete" -> error=rm.districtAction(p,name,op);
+            case "tp" -> error=rm.teleportDistrict(p,name);
+            case "pos1" -> {rm.cancel(p);rm.setPos1(p.getUniqueId(),p.getWorld().getName(),l.getBlockX(),l.getBlockZ());}
+            case "pos2" -> rm.setPos2(p.getUniqueId(),p.getWorld().getName(),l.getBlockX(),l.getBlockZ());
+            case "list" -> {for(var r:rm.getDistricts())p.sendMessage(r.name()+" / "+r.world()+" / "+rm.outline(r).size()+" 顶点");return;}
+            default -> {error="/ecos region <begin|edit|tool|add|undo|clear|close|save|cancel|spawn|visible|tp|delete|list>";}
         }
+        if(error!=null)p.sendMessage("[地区] "+error);
+        else p.sendMessage("[地区] 操作完成");
     }
 
     // ── Territory subcommand handler ───────────────────────────────────────────
@@ -2878,7 +2857,7 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
                 }
                 case "tpsalert"          -> filterPrefix(args[1], List.of("on", "off"));
                 case "admin"             -> filterPrefix(args[1], List.of("event"));
-                case "region"            -> filterPrefix(args[1], List.of("pos1", "pos2", "create", "delete", "list"));
+                case "region"            -> filterPrefix(args[1], List.of("begin","edit","tool","add","undo","clear","close","save","cancel","spawn","visible","tp","delete","list","pos1","pos2","create"));
                 case "territory"         -> filterPrefix(args[1], List.of("pos1", "pos2", "claim", "delete", "list", "visible", "spawn", "help"));
                 case "estate"            -> filterPrefix(args[1], List.of(
                         "gui", "sale", "buy", "tools", "help", "wand", "pos1", "pos2", "register", "set", "door", "sign",
@@ -2965,7 +2944,7 @@ public class ES2UniCommand implements CommandExecutor, TabCompleter {
                     yield null;
                 }
                 case "region" -> {
-                    if (isAdmin && (args[1].equalsIgnoreCase("delete"))) {
+                    if (isAdmin && List.of("delete","edit","spawn","visible","tp").contains(args[1].toLowerCase(java.util.Locale.ROOT))) {
                         yield plugin.getRegionManager().getDistricts().stream()
                                 .map(RegionManager.Region::name).toList();
                     }

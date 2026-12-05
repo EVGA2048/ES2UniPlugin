@@ -68,7 +68,13 @@ final class ChestlessPages {
         hub.registerPage(hidden("admin-kit", "Kit 管理", (p, s) -> adminKit(plugin, p)));
         hub.registerPage(hidden("kit-edit", "编辑 Kit", (p, s) -> kitEditHeader(plugin, p), (p, s) -> kitEdit(plugin, p, s)));
         hub.registerPage(hidden("admin-territory", "领地管理", (p, s) -> territory(plugin, p, true, true)));
-        hub.registerPage(hidden("admin-region", "地区", (p, s) -> districts(plugin, p)));
+        hub.registerPage(hidden("admin-region", "地区管理", (p,s)->districtHeader(plugin,p),(p, s) -> districts(plugin, p)));
+        hub.registerPage(hidden("admin-region-delete","删除地区",(p,s)->{
+            if(!p.hasPermission("es2uni.admin"))return List.of();
+            var r=plugin.getRegionManager().district(s.get("district-delete"));
+            return r==null?List.of(back()):List.of(back(),TerminalButton.of("district.delete-confirm","确认删除",r.name(),r.id()));
+        }));
+        hub.registerPage(hidden("district-list","地区",(p,s)->publicDistricts(plugin,p)));
         hub.registerPage(hidden("territory-list", "热门领地", (p, s) -> territory(plugin, p, true)));
         hub.registerPage(hidden("my-territory", "我的领地", (p, s) -> territory(plugin, p, false)));
         hub.registerPage(hidden("add-friend", "加好友", (p, s) -> List.of(
@@ -1118,7 +1124,8 @@ final class ChestlessPages {
         hub.registerAction("terr.tp", (p, s, raw) -> {
             var r = regionByName(plugin, raw);
             if (r == null) return;
-            plugin.getTerritoryListGUI().teleport(p, r);
+            if(r.type()==com.etherstories.escore.managers.RegionManager.RegionType.DISTRICT)districtResult(p,plugin.getRegionManager().teleportDistrict(p,r.id()));
+            else plugin.getTerritoryListGUI().teleport(p, r);
         });
         hub.registerAction("terr.vis", (p, s, raw) -> {
             if (raw == null) return;
@@ -1332,6 +1339,41 @@ final class ChestlessPages {
             else p.sendMessage(ColorUtil.colorize("&8[酒店] &7房型: &f" + next.label));
             hub.refresh(p);
         });
+        hub.registerAction("district.begin",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            districtResult(p,plugin.getRegionManager().begin(p,raw));hub.refresh(p);
+        });
+        hub.registerAction("district.tool",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            com.etherstories.escore.listeners.DistrictSurveyListener.give(p,plugin);
+        });
+        for(String op:List.of("add","undo","clear","close"))hub.registerAction("district."+op,(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            var l=p.getLocation();districtResult(p,plugin.getRegionManager().vertex(p,op,l.getBlockX(),l.getBlockZ()));hub.refresh(p);
+        });
+        hub.registerAction("district.cancel",(p,s,raw)->{if(p.hasPermission("es2uni.admin")){plugin.getRegionManager().cancel(p);hub.refresh(p);}});
+        hub.registerAction("district.save",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            var d=plugin.getRegionManager().draft(p);
+            if(d==null||!d.closed()){districtResult(p,"请先闭合选区");return;}
+            if(d.target().isBlank())plugin.getAnvilInputGUI().openForRegionCreate(p);
+            else {districtResult(p,plugin.getRegionManager().saveDraft(p,""));hub.refresh(p);}
+        });
+        for(String op:List.of("spawn","visible"))hub.registerAction("district."+op,(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            districtResult(p,plugin.getRegionManager().districtAction(p,raw,op));hub.refresh(p);
+        });
+        hub.registerAction("district.delete",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin"))return;
+            var r=plugin.getRegionManager().district(raw);if(r==null)return;
+            s.put("district-delete",r.id());hub.open(p,"admin-region-delete");
+        });
+        hub.registerAction("district.delete-confirm",(p,s,raw)->{
+            if(!p.hasPermission("es2uni.admin")||!raw.equals(s.get("district-delete")))return;
+            districtResult(p,plugin.getRegionManager().districtAction(p,raw,"delete"));
+            s.put("district-delete","");hub.back(p);
+        });
+        hub.registerAction("district.tp",(p,s,raw)->districtResult(p,plugin.getRegionManager().teleportDistrict(p,raw)));
         hub.registerAction("reg.pos1", (p, s, raw) -> {
             var loc = p.getLocation();
             plugin.getRegionManager().setPos1(p.getUniqueId(), loc.getWorld().getName(),
@@ -1363,8 +1405,10 @@ final class ChestlessPages {
         });
         hub.registerAction("reg.del", (p, s, raw) -> {
             if (!p.hasPermission("es2uni.admin") || raw == null) return;
-            boolean ok = plugin.getRegionManager().deleteByName(raw, p.getUniqueId(), true);
-            p.sendMessage(ColorUtil.colorize(ok ? "&8[ECOS] &7已删除 &f" + raw : "&8[ECOS] &c找不到"));
+            if("admin-territory".equals(s.pageId())){
+                boolean ok=plugin.getRegionManager().deleteTerritoryAdmin(p,raw);
+                if(!ok)districtResult(p,"领地不存在或保存失败");
+            }else districtResult(p,plugin.getRegionManager().districtAction(p,raw,"delete"));
             hub.refresh(p);
         });
     }
@@ -2394,31 +2438,39 @@ final class ChestlessPages {
         return out;
     }
 
-    private static List<TerminalButton> districts(ES2UniPlugin plugin, Player p) {
-        List<TerminalButton> out = new ArrayList<>();
-        out.add(back());
-        if (p.hasPermission("es2uni.admin")) {
-            String sel = plugin.getRegionManager().getSelectionInfo(p.getUniqueId());
-            out.add(TerminalButton.of("reg.pos1", EcosStyle.BOOK_JIQING + "角点1", "记在脚下"));
-            out.add(TerminalButton.of("reg.pos2", EcosStyle.BOOK_ORANGE + "角点2", "记在脚下"));
-            out.add(TerminalButton.of("reg.create", EcosStyle.BOOK_COBALT + "创建地区",
-                    sel == null ? "先点两个角点" : sel));
-        }
-        var list = plugin.getRegionManager().getDistricts();
-        if (list.isEmpty())
-            out.add(TerminalButton.of("list.back", EcosStyle.BOOK_MUTED + "没有地区"));
-        for (var r : list) {
-            out.add(TerminalButton.of("terr.tp",
-                    EcosStyle.BOOK_INK + "▸ " + r.name(),
-                    r.world() + (r.visible() ? " · 公开" : " · 隐藏"), r.name()));
-            if (p.hasPermission("es2uni.admin")) {
-                out.add(TerminalButton.of("terr.vis",
-                        r.visible() ? EcosStyle.BOOK_MUTED + "隐藏 " + r.name()
-                                : EcosStyle.BOOK_ORANGE + "公开 " + r.name(),
-                        "切换可见", r.name()));
-                out.add(TerminalButton.of("reg.del", EcosStyle.BOOK_ORANGE + "删 " + r.name(),
-                        "删除", r.name()));
+    private static void districtResult(Player p,String error){if(error!=null)p.sendMessage("[地区] "+error);}
+    private static List<String> districtHeader(ES2UniPlugin plugin,Player p){
+        var d=plugin.getRegionManager().draft(p);
+        return d==null?List.of("选择地区或创建选区"):List.of(d.world()+" / "+d.points().size()+" 个顶点 / "+(d.closed()?"已闭合":"编辑中"));
+    }
+    private static List<TerminalButton> publicDistricts(ES2UniPlugin plugin,Player p){
+        List<TerminalButton> out=new ArrayList<>();out.add(back());
+        for(var r:plugin.getRegionManager().getDistricts())if(r.visible()&&r.hasSpawn())
+            out.add(TerminalButton.of("district.tp",r.name(),r.world(),r.id()));
+        return out;
+    }
+    private static List<TerminalButton> districts(ES2UniPlugin plugin,Player p){
+        if(!p.hasPermission("es2uni.admin"))return List.of();
+        var rm=plugin.getRegionManager();List<TerminalButton> out=new ArrayList<>();out.add(back());
+        var d=rm.draft(p);
+        if(d==null){
+            out.add(TerminalButton.of("district.begin","创建选区"));
+            out.add(TerminalButton.of("district.tool","领取测绘工具"));
+            for(var r:rm.getDistricts()){
+                out.add(TerminalButton.of("district.begin",r.name(),"编辑边界 / "+rm.outline(r).size()+" 顶点",r.id()));
+                out.add(TerminalButton.of("district.spawn","设置传送点",r.name()+" / 当前坐标",r.id()));
+                out.add(TerminalButton.of("district.visible",r.visible()?"关闭公开传送":"开放公开传送",r.name(),r.id()));
+                if(r.hasSpawn())out.add(TerminalButton.of("district.tp","传送",r.name(),r.id()));
+                out.add(TerminalButton.of("district.delete","删除地区",r.name(),r.id()));
             }
+        }else{
+            out.add(TerminalButton.of("district.tool","领取测绘工具"));
+            out.add(TerminalButton.of("district.add","添加顶点","当前位置"));
+            if(!d.points().isEmpty())out.add(TerminalButton.of("district.undo","撤销顶点"));
+            if(!d.points().isEmpty())out.add(TerminalButton.of("district.clear","清除顶点"));
+            if(d.points().size()>=3&&!d.closed())out.add(TerminalButton.of("district.close","闭合选区"));
+            if(d.closed())out.add(TerminalButton.of("district.save","保存地区"));
+            out.add(TerminalButton.of("district.cancel","取消编辑"));
         }
         return out;
     }

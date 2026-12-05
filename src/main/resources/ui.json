@@ -114,6 +114,18 @@
         {
           "type": "text"
         }
+      ],
+      "admin-region": [
+        {
+          "type": "heading"
+        },
+        {
+          "type": "district"
+        },
+        {
+          "type": "actions",
+          "columns": 2
+        }
       ]
     }
   },
@@ -186,5 +198,6 @@
     "cdnFallback": true
   },
   "releaseRevision": 1,
-  "auditRevision": 1
+  "auditRevision": 1,
+  "districtRevision": 1
 }

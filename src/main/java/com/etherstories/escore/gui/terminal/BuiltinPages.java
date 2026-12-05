@@ -64,6 +64,7 @@ final class BuiltinPages {
                 (p,s) -> {
                     List<TerminalButton> out = new ArrayList<>(pick(locationData(plugin,p),
                             "home", "sethome", "waypoints", "death", "tpa", "tpahere"));
+                    out.add(TerminalButton.of("app:district-list","地区","公开传送点"));
                     if (plugin.getConfigManager().isTransitEnabled())
                         out.add(TerminalButton.of("app:transit-office", "轨道交通", "线路、乘车记录与交通服务"));
                     return out;
