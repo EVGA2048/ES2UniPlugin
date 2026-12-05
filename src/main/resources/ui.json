@@ -23,11 +23,12 @@
     "cornerMark": true
   },
   "motion": {
-    "open": 240,
-    "close": 150,
+    "open": 340,
+    "close": 180,
     "page": 180,
     "hover": 100,
-    "scroll": 100
+    "scroll": 100,
+    "openStyle": "sequence"
   },
   "labels": {
     "close": "关闭",

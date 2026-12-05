@@ -12,10 +12,10 @@ All Rights Reserved. See [LICENSE](LICENSE).
 
 ## ECOS 9.5.0 · UI preview
 
-配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.4.0。
+配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.4.1。
 服务端构建：`mvn -DskipTests package`，产物
-`target/ES2UniPlugin-1.20.87-ecos-preview.jar`。测试服替换旧插件 JAR（不要同时保留两个版本），重启。
-客户端使用 NeoForge 1.21.1，仅安装 0.4.0 客户端 JAR。
+`target/ES2UniPlugin-1.20.88-ecos-preview.jar`。测试服替换旧插件 JAR（不要同时保留两个版本），重启。
+客户端使用 NeoForge 1.21.1，仅安装 0.4.1 客户端 JAR。
 
 - `terminal.ui-mode: auto`，`terminal.client-ui.enabled: true`，protocol 1。
 - `plugins/ES2UniPlugin/ui.json` 是服务端界面文档，schema 2；首次读取 schema 1 会备份为
@@ -44,7 +44,7 @@ All Rights Reserved. See [LICENSE](LICENSE).
 
 ### Etharia HUD / visual revision 1
 
-客户端 0.4.0 在 HELLO 声明 hud 能力；旧客户端不受影响。
+客户端 0.4.1 在 HELLO 声明 hud 能力；旧客户端不受影响。
 服务端每 20 tick 读取地区（RegionManager district）、未读邮件数及 ping；
 状态变化发送 HUD_STATE，好友上线/离线发送 HUD_EVENT。HUD_CLEAR 清除状态。
 好友消息仅发给真实好友且可见该玩家；不支持 HUD 或禁用好友通知时回退聊天。
@@ -54,3 +54,11 @@ margin、labels 控制提示时长、动效和文案。icons 为 action ID 到�
 旧布局文档备份后增补 hud/icons/visualRevision，不覆盖已有自定义主题与模板。
 测试：不开终端跨地区、好友上线/离线、邮件新增、F1、切换世界、退出重进、插件模式、旧客户端；
 打开终端观察原版物品图标、未读计数和延迟，修改 hud 配置并 /ecos uireload。
+
+
+### Window motion
+
+客户端 0.4.1 默认使用分阶段开窗动效：基准线、窗口展开、内容显现；关闭反向播放。
+新安装的 ui.json 默认 motion.open=340、motion.close=180、motion.openStyle=sequence。
+旧配置保留原本的时长，缺少 openStyle 时仍使用 sequence；可通过 /ecos uireload 调整。
+openStyle=simple 为简化展开，open=0/close=0 关闭相应动画。
