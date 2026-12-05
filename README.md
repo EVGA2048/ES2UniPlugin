@@ -12,7 +12,7 @@ All Rights Reserved. See [LICENSE](LICENSE).
 
 ## ECOS 9.5.0
 
-服务端：Paper 1.21.1 / Java 21。配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.9.6（NeoForge 1.21.1）。
+服务端：Paper 1.21.1 / Java 21。配套客户端：[EcosClientUI](https://github.com/EVGA2048/EcosClientUI/tree/ecos-9.5.0-ui) 0.9.7（NeoForge 1.21.1）。
 
 构建：`mvn package`。产物：`target/ES2UniPlugin-1.20.97.jar`。替换旧插件后重启服务器，不同时加载多个版本。
 
@@ -50,4 +50,4 @@ AllMusic 负责播放、费用及队列管理。ECOS 同步曲目、封面、歌
 
 补签券及幸运次数发放支持在线玩家选择、离线玩家名称查询、数量设置与二次确认，发放记录进入审计日志。地区保存时自动闭合并校验多边形；普通背包操作不受终端文本输入状态限制。
 
-UIR 采用 DDMMYY.N.DDMM 格式。N 为界面定义累计发布次数，首次发布为 1，定义内容变更后递增。前六位日期取各客户端成功应用定义时的本地日期，末四位为该定义的服务端发布日期（日月），完整 ISO 日期随步进号下发并持久化。重复下发及重启不递增；回滚到旧内容视为一次新发布。保留 ui-revision.properties 以延续计数，传输哈希独立用于校验。
+DSI（Definition Sync ID，定义同步标识）采用 DDMMYY.N.DDMM 格式。发布序号、同步日期、协议及维护规则见 [DSI 规范](docs/DSI.md)。
