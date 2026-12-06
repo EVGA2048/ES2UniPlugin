@@ -4,6 +4,7 @@ import com.etherstories.escore.ES2UniPlugin;
 import com.etherstories.escore.gui.PlayerSelectGUI;
 import com.etherstories.escore.managers.DeathManager;
 import com.etherstories.escore.utils.ColorUtil;
+import com.etherstories.escore.utils.ServerTransfer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -194,6 +195,20 @@ final class BuiltinActions {
             }
             later(plugin, () -> p.performCommand("link"));
         });
+        hub.registerAction("transfer-lobby", (p, s, raw) -> {
+            scheduleTransfer(plugin, p, "互通大厅", plugin.getConfigManager().getTransferLobbyAddress());
+        });
+        hub.registerAction("transfer-vl4", (p, s, raw) -> {
+            scheduleTransfer(plugin, p, "VL4 四号谷地", plugin.getConfigManager().getTransferVl4Address());
+        });
+        hub.registerAction("adm-transfer-lobby", (p, s, raw) -> {
+            if (!p.hasPermission("es2uni.admin")) return;
+            later(plugin, () -> plugin.getAnvilInputGUI().openForTransferAddress(p, false));
+        });
+        hub.registerAction("adm-transfer-vl4", (p, s, raw) -> {
+            if (!p.hasPermission("es2uni.admin")) return;
+            later(plugin, () -> plugin.getAnvilInputGUI().openForTransferAddress(p, true));
+        });
         hub.registerAction("music-listen", (p, s, raw) -> {
             if (!plugin.getAllMusicHook().ensureHooked(plugin.getLogger())) {
                 p.sendMessage(ColorUtil.colorize("&8[ECOS] &cAllMusic 未加载"));
@@ -206,6 +221,18 @@ final class BuiltinActions {
                     : "&8[ECOS] &a已开启听歌。"));
             Bukkit.getScheduler().runTaskLater(plugin, () -> hub.open(p), 3L);
         });
+    }
+
+    private static void scheduleTransfer(ES2UniPlugin plugin, Player player, String label, String address) {
+        if (address == null || address.isBlank()) {
+            player.sendMessage(ColorUtil.colorize("&8[ECOS] &c" + label + " 地址尚未配置，请联系管理员"));
+            return;
+        }
+        player.sendMessage(ColorUtil.colorize("&8[ECOS] &7正在跳转到 &f" + label + " &7…"));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            String error = ServerTransfer.transfer(player, address);
+            if (error != null) player.sendMessage(ColorUtil.colorize("&8[ECOS] &c" + error));
+        }, 20L);
     }
 
     private static void later(ES2UniPlugin plugin, Runnable run) {

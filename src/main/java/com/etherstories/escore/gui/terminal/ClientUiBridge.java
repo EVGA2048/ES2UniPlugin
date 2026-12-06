@@ -957,6 +957,18 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
                 Files.copy(file.toPath(),new File(plugin.getDataFolder(),"ui.interaction0."+System.currentTimeMillis()+".json.bak").toPath());
                 Files.write(file.toPath(),nextBytes);
             }
+            if(schema==2&&!next.has("transferRevision")){
+                JsonObject templates=next.getAsJsonObject("templates");
+                if(templates==null){templates=new JsonObject();next.add("templates",templates);}
+                JsonObject pages=templates.getAsJsonObject("pages");
+                if(pages==null){pages=new JsonObject();templates.add("pages",pages);}
+                if(!pages.has("transfer-app"))
+                    pages.add("transfer-app",JsonParser.parseString("[{\"type\":\"heading\"},{\"type\":\"actions\",\"columns\":1,\"style\":\"list\"}]"));
+                next.addProperty("transferRevision",1);
+                nextBytes=GSON.toJson(next).getBytes(StandardCharsets.UTF_8);
+                Files.copy(file.toPath(),new File(plugin.getDataFolder(),"ui.transfer0."+System.currentTimeMillis()+".json.bak").toPath());
+                Files.write(file.toPath(),nextBytes);
+            }
             if (schema != 2 || nextBytes.length > MAX_DEFINITION)
                 throw new IllegalArgumentException("unsupported UI schema or size: " + schema);
             String hash = sha256(nextBytes);

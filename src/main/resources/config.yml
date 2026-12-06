@@ -8,7 +8,7 @@
 # ============================================================
 
 # 配置文件版本，请勿修改此项（插件会自动迁移；不会覆盖你改过的数值）
-config-version: 43
+config-version: 44
 
 # ── ECOS 网页终端（长期 Token；离线可看公屏/点歌）──────────────
 web:
@@ -30,6 +30,15 @@ config:
   auto-fill-missing: true
   # 启动与 /ecos reload 时写出/覆盖 plugins/ES2UniPlugin/CONFIG.md
   auto-update-docs: true
+
+# ── 跨服跳转 ─────────────────────────────────────────────────
+transfer:
+  # 互通大厅。host:port；留空则按钮提示未配置。
+  lobby:
+    address: ""
+  # VL4 四号谷地。管理员可在 ECOS 管理页修改。
+  vl4:
+    address: ""
 
 # ── 市政管理处（招工 / 清理 / 保险）────────────────────────────
 municipal:

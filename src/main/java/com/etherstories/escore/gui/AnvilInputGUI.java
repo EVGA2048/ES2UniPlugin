@@ -3,6 +3,7 @@ package com.etherstories.escore.gui;
 import com.etherstories.escore.ES2UniPlugin;
 import com.etherstories.escore.managers.HotelManager;
 import com.etherstories.escore.utils.ColorUtil;
+import com.etherstories.escore.utils.ServerTransfer;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
@@ -24,7 +25,8 @@ public class AnvilInputGUI {
         KIT_COOLDOWN, STATION_NAME_ZH, STATION_NAME_EN,
         BC_ADD, BC_ONCE, BC_EDIT,
         SHOWCASE_TITLE, TRANSIT_TYPE_CREATE, TRANSIT_TYPE_RENAME, WHISPER,
-        REGION_CREATE, TERRITORY_CREATE, MAIL_NAME, REPORT
+        REGION_CREATE, TERRITORY_CREATE, MAIL_NAME, REPORT,
+        TRANSFER_LOBBY, TRANSFER_VL4
     }
 
     public record InputState(Context context, String currentInput, UUID metadata, String placeholder) {}
@@ -68,6 +70,16 @@ public class AnvilInputGUI {
         open(player, Context.SET_STATUS, current != null ? current : "",
                 null, "个人签名",
                 "输入签名（最多 " + plugin.getStatusManager().maxLength() + " 字），打 - 清除");
+    }
+
+    /** Admin: configure server transfer address. */
+    public void openForTransferAddress(Player player, boolean vl4) {
+        String current = vl4 ? plugin.getConfigManager().getTransferVl4Address()
+                : plugin.getConfigManager().getTransferLobbyAddress();
+        open(player, vl4 ? Context.TRANSFER_VL4 : Context.TRANSFER_LOBBY,
+                current.isBlank() ? "host:port" : current, null,
+                vl4 ? "VL4 四号谷地" : "互通大厅",
+                "输入 host:port（默认端口 25565），输入 - 清除");
     }
 
     /** Add waypoint: stores current location in metadata slot. */
@@ -333,6 +345,8 @@ public class AnvilInputGUI {
             case TERRITORY_CREATE -> confirmRegionCreate(player, state, true);
             case MAIL_NAME        -> confirmMailName(player, state);
             case REPORT           -> confirmReport(player, state);
+            case TRANSFER_LOBBY   -> confirmTransferAddress(player, state, false);
+            case TRANSFER_VL4     -> confirmTransferAddress(player, state, true);
         }
     }
 
@@ -403,6 +417,22 @@ public class AnvilInputGUI {
                 ? "&8[ECOS] &7签名已清除"
                 : "&8[ECOS] &7签名已更新: &f" + text));
         Bukkit.getScheduler().runTask(plugin, () -> plugin.getEcosTerminalGUI().open(player));
+    }
+
+    private void confirmTransferAddress(Player player, InputState state, boolean vl4) {
+        if (!player.hasPermission("es2uni.admin")) return;
+        String text = sanitize(state.currentInput());
+        boolean clear = text.isEmpty() || text.equals("-");
+        if (!clear && ServerTransfer.parse(text) == null) {
+            player.sendMessage(ColorUtil.colorize("&8[ECOS] &c地址格式无效，应为 host:port"));
+            Bukkit.getScheduler().runTask(plugin, () -> plugin.getTerminalHub().open(player, "admin"));
+            return;
+        }
+        plugin.getConfigManager().setTransferAddress(vl4 ? "vl4" : "lobby", clear ? "" : text);
+        player.sendMessage(ColorUtil.colorize("&8[ECOS] &7已" + (clear ? "清除" : "保存")
+                + (vl4 ? " VL4" : " 互通大厅") + " 地址"
+                + (clear ? "" : ": &f" + text)));
+        Bukkit.getScheduler().runTask(plugin, () -> plugin.getTerminalHub().open(player, "admin"));
     }
 
     private void confirmWaypoint(Player player, InputState state) {

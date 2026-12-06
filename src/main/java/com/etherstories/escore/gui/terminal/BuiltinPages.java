@@ -29,6 +29,10 @@ final class BuiltinPages {
                         out.add(TerminalButton.of("music", "音乐", "点歌、收藏与播放"));
                         continue;
                     }
+                    if (id.equals("transfer-app")) {
+                        out.add(TerminalButton.of("app:transfer-app", "服务器跳转", "互通大厅与 VL4 四号谷地"));
+                        continue;
+                    }
                     if (id.equals("link-app")) {
                         if (Bukkit.getPluginManager().isPluginEnabled("ESLink"))
                             out.add(TerminalButton.of("link", "互通", "跨服市场、箱子与红石"));
@@ -110,6 +114,17 @@ final class BuiltinPages {
                 }));
         hub.registerPage(page("link-app", "互通", "跨服市场、箱子与红石", false,
                 (p,s) -> pick(mediaData(plugin,p),"link")));
+        hub.registerPage(page("transfer-app", "服务器跳转", "互通大厅与 VL4 四号谷地", false,
+                (p,s) -> {
+                    List<TerminalButton> out = new ArrayList<>();
+                    String lobby = plugin.getConfigManager().getTransferLobbyAddress();
+                    String vl4 = plugin.getConfigManager().getTransferVl4Address();
+                    out.add(TerminalButton.of("transfer-lobby", EcosStyle.BOOK_COBALT + "互通大厅",
+                            lobby.isBlank() ? "地址未配置（管理员）" : lobby));
+                    out.add(TerminalButton.of("transfer-vl4", EcosStyle.BOOK_ORANGE + "VL4 四号谷地",
+                            vl4.isBlank() ? "地址未配置（管理员）" : vl4));
+                    return out;
+                }));
         hub.registerPage(new TerminalPage() {
             public String id() { return "admin"; }
             public String label() { return "管理控制台"; }
@@ -336,6 +351,12 @@ final class BuiltinPages {
                     plugin.getEstateManager().all().size() + " 间"));
         }
         out.add(TerminalButton.of("adm-grant", EcosStyle.BOOK_ORANGE + "发放", "补签券 / 幸运方块"));
+        String lobby = plugin.getConfigManager().getTransferLobbyAddress();
+        String vl4 = plugin.getConfigManager().getTransferVl4Address();
+        out.add(TerminalButton.of("adm-transfer-lobby", EcosStyle.BOOK_COBALT + "大厅地址",
+                lobby.isBlank() ? "未配置" : lobby));
+        out.add(TerminalButton.of("adm-transfer-vl4", EcosStyle.BOOK_ORANGE + "VL4 地址",
+                vl4.isBlank() ? "未配置" : vl4));
         out.add(TerminalButton.of("adm-skillshop", EcosStyle.BOOK_COBALT + "技能上架",
                 "在售 " + plugin.getSkillShopManager().forSale().size()));
         return out;

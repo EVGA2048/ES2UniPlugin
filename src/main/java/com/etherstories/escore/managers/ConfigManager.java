@@ -21,7 +21,7 @@ import java.util.Set;
 public class ConfigManager {
 
     /** 与 config.yml 中 config-version 保持一致，每次新增配置项时 +1 */
-    private static final int CURRENT_VERSION = 43;
+    private static final int CURRENT_VERSION = 44;
 
     private final ES2UniPlugin plugin;
     private YamlConfiguration jarDefaults;
@@ -454,6 +454,19 @@ public class ConfigManager {
 
     public String getVersionDisplayTemplate() {
         return plugin.getConfig().getString("commands.version-display", "&#8FB9C6[ECOS] &fv{version}");
+    }
+
+    public String getTransferLobbyAddress() {
+        return plugin.getConfig().getString("transfer.lobby.address", "");
+    }
+
+    public String getTransferVl4Address() {
+        return plugin.getConfig().getString("transfer.vl4.address", "");
+    }
+
+    public void setTransferAddress(String which, String value) {
+        plugin.getConfig().set("transfer." + which + ".address", value == null ? "" : value.trim());
+        plugin.saveConfig();
     }
 
     public String getReloadMessage() {
