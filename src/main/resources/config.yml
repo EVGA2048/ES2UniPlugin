@@ -8,7 +8,7 @@
 # ============================================================
 
 # 配置文件版本，请勿修改此项（插件会自动迁移；不会覆盖你改过的数值）
-config-version: 44
+config-version: 45
 
 # ── ECOS 网页终端（长期 Token；离线可看公屏/点歌）──────────────
 web:
@@ -186,7 +186,12 @@ tab:
   header: "\n &b&lEther&3&lStories &8| &fES2\n &7TPS: {tps} &8▏ &7在线: &f{online}&8/{max}\n"
   footer: "\n &8▬▬▬▬▬▬▬▬▬▬\n &7在线时长: &f{playtime}\n &8▬▬▬▬▬▬▬▬▬▬\n"
 
-  # 玩家在 TAB 列表中的名字格式
+  # 是否由本插件改写 TAB 中的玩家名。
+  # 安装 Player Statuses（客户端/服务端）时必须关闭：两边都会写玩家列表名，
+  # 每 2 秒互相覆盖，表现为状态文字一闪一闪。关闭后在线时长仍显示在 footer。
+  player-name-enabled: false
+
+  # 玩家在 TAB 列表中的名字格式（player-name-enabled: true 时生效）
   # {player} = 玩家名  {playtime} = 在线时长
   player-name-format: "&f{player}  &8({playtime})"
   afk-name-format:    "&8[AFK] &7{player}  &8({playtime})"

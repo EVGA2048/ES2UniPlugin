@@ -30,6 +30,7 @@ public class TabTask extends BukkitRunnable {
         String footerTemplate = plugin.getConfigManager().getTabFooter();
         String nameFormat     = plugin.getConfigManager().getTabPlayerNameFormat();
         String afkNameFormat  = plugin.getConfigManager().getTabAfkNameFormat();
+        boolean writeNames    = plugin.getConfigManager().isTabPlayerNameEnabled();
 
         AFKManager afk         = plugin.getAfkManager();
         PlaytimeManager playtime = plugin.getPlaytimeManager();
@@ -38,12 +39,14 @@ public class TabTask extends BukkitRunnable {
             String pt = playtime.getFormatted(player);
             boolean isAfk = afk.isAFK(player);
 
-            // ── B: player list name ──────────────────────────────────────
-            String nameFmt = isAfk ? afkNameFormat : nameFormat;
-            String listName = nameFmt
-                    .replace("{player}", player.getName())
-                    .replace("{playtime}", pt);
-            player.setPlayerListName(ColorUtil.colorize(listName));
+            // ── B: player list name（Player Statuses 接管时跳过）──────────
+            if (writeNames) {
+                String nameFmt = isAfk ? afkNameFormat : nameFormat;
+                String listName = nameFmt
+                        .replace("{player}", player.getName())
+                        .replace("{playtime}", pt);
+                player.setPlayerListName(ColorUtil.colorize(listName));
+            }
 
             // ── A: header / footer ───────────────────────────────────────
             String header = applyCommon(headerTemplate, player, tpsFormatted, msptFormatted, online, max, pt);

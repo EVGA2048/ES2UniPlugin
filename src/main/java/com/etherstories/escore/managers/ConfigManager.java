@@ -21,7 +21,7 @@ import java.util.Set;
 public class ConfigManager {
 
     /** 与 config.yml 中 config-version 保持一致，每次新增配置项时 +1 */
-    private static final int CURRENT_VERSION = 44;
+    private static final int CURRENT_VERSION = 45;
 
     private final ES2UniPlugin plugin;
     private YamlConfiguration jarDefaults;
@@ -270,6 +270,11 @@ public class ConfigManager {
 
     public long getTabUpdateInterval() {
         return plugin.getConfig().getLong("tab.update-interval-ticks", 40L);
+    }
+
+    /** 默认关闭：TAB 玩家名交给 Player Statuses，避免两套系统每 2 秒互相覆盖。 */
+    public boolean isTabPlayerNameEnabled() {
+        return plugin.getConfig().getBoolean("tab.player-name-enabled", false);
     }
 
     public String getTabPlayerNameFormat() {
