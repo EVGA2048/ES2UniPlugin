@@ -185,6 +185,12 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         String type = str(msg, "t");
         switch (type) {
             case "HELLO" -> handleHello(player, msg);
+            case "MOD_UPDATE_REQUEST" -> {
+                String version = str(msg, "version");
+                if (modUpdateBytes != null && modUpdateVersion.equals(version)) {
+                    sendModUpdate(player);
+                }
+            }
             case "ACTION" -> handleAction(player, msg);
             case "DEF_APPLIED" -> {
                 if(useClientUi(player)&&definitionAckPlayers.contains(player.getUniqueId())&&version.equals(str(msg,"version")))
@@ -236,7 +242,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         failedPlayers.remove(player.getUniqueId());
         boolean auto = isAutoMode();
         send(player, hello(auto, null));
-        sendModUpdateIfNeeded(player, msg);
+        announceModUpdateIfNeeded(player, msg);
         if (auto && !version.equals(clientVersion)) sendDefinition(player);
         if (auto) updateHud(player, true);
     }
@@ -777,17 +783,27 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         }
     }
 
-    private void sendModUpdateIfNeeded(Player player, JsonObject hello) {
+    /**
+     * 只在 HELLO 时告诉客户端“有更新”，不立刻传 jar。客户端打开 ECOS 菜单时再发
+     * MOD_UPDATE_REQUEST，避免没打开菜单的玩家也白白下载几百 KB。
+     */
+    private void announceModUpdateIfNeeded(Player player, JsonObject hello) {
         if (modUpdateBytes == null || modUpdateVersion.isBlank()) return;
         if (!plugin.getConfigManager().isClientUpdateEnabled()) return;
         String clientMod = str(hello, "mod");
         if (clientMod.isBlank()) return;
         if (compareVersions(clientMod, modUpdateVersion) >= 0) return;
         if (modUpdateVersion.equals(modUpdateSent.get(player.getUniqueId()))) return;
-        if (sendModUpdate(player)) {
+        JsonObject available = new JsonObject();
+        available.addProperty("t", "MOD_UPDATE_AVAILABLE");
+        available.addProperty("version", modUpdateVersion);
+        available.addProperty("sha256", modUpdateSha);
+        available.addProperty("size", modUpdateBytes.length);
+        available.addProperty("total", modUpdateChunks);
+        if (send(player, available)) {
             modUpdateSent.put(player.getUniqueId(), modUpdateVersion);
-            plugin.getLogger().info("客户端更新: 向 " + player.getName() + " 发送 "
-                    + clientMod + " → " + modUpdateVersion);
+            plugin.getLogger().info("客户端更新: 通知 " + player.getName() + " "
+                    + clientMod + " → " + modUpdateVersion + "（等待打开菜单）");
         }
     }
 
