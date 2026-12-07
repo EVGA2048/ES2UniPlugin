@@ -23,14 +23,14 @@ final class BuiltinPages {
             }
             public List<TerminalButton> buttons(Player p, TerminalSession s) {
                 List<TerminalButton> out = new ArrayList<>();
-                for (String id : List.of("contacts-app", "navigation-app", "wallet-app", "property-app",
+                for (String id : List.of("contacts-app", "navigation-app", "transfer-app", "wallet-app", "property-app",
                         "services-app", "music-app", "rewards-app", "equipment-app", "discovery-app", "link-app", "admin")) {
                     if (id.equals("music-app")) {
                         out.add(TerminalButton.of("music", "音乐", "点歌、收藏与播放"));
                         continue;
                     }
                     if (id.equals("transfer-app")) {
-                        out.add(TerminalButton.of("app:transfer-app", "服务器跳转", "互通大厅与 VL4 四号谷地"));
+                        out.add(TerminalButton.of("app:transfer-app", "服务器跳转", "前往 VL4 四号谷地"));
                         continue;
                     }
                     if (id.equals("link-app")) {
@@ -114,15 +114,13 @@ final class BuiltinPages {
                 }));
         hub.registerPage(page("link-app", "互通", "跨服市场、箱子与红石", false,
                 (p,s) -> pick(mediaData(plugin,p),"link")));
-        hub.registerPage(page("transfer-app", "服务器跳转", "互通大厅与 VL4 四号谷地", false,
+        hub.registerPage(page("transfer-app", "服务器跳转", "前往 VL4 四号谷地", false,
                 (p,s) -> {
                     List<TerminalButton> out = new ArrayList<>();
-                    String lobby = plugin.getConfigManager().getTransferLobbyAddress();
                     String vl4 = plugin.getConfigManager().getTransferVl4Address();
-                    out.add(TerminalButton.of("transfer-lobby", EcosStyle.BOOK_COBALT + "互通大厅",
-                            lobby.isBlank() ? "地址未配置（管理员）" : lobby));
+                    // 玩家端不显示服务器地址，只显示目的地。
                     out.add(TerminalButton.of("transfer-vl4", EcosStyle.BOOK_ORANGE + "VL4 四号谷地",
-                            vl4.isBlank() ? "地址未配置（管理员）" : vl4));
+                            vl4.isBlank() ? "暂不可用（管理员）" : "跨服跳转"));
                     return out;
                 }));
         hub.registerPage(new TerminalPage() {
@@ -351,10 +349,7 @@ final class BuiltinPages {
                     plugin.getEstateManager().all().size() + " 间"));
         }
         out.add(TerminalButton.of("adm-grant", EcosStyle.BOOK_ORANGE + "发放", "补签券 / 幸运方块"));
-        String lobby = plugin.getConfigManager().getTransferLobbyAddress();
         String vl4 = plugin.getConfigManager().getTransferVl4Address();
-        out.add(TerminalButton.of("adm-transfer-lobby", EcosStyle.BOOK_COBALT + "大厅地址",
-                lobby.isBlank() ? "未配置" : lobby));
         out.add(TerminalButton.of("adm-transfer-vl4", EcosStyle.BOOK_ORANGE + "VL4 地址",
                 vl4.isBlank() ? "未配置" : vl4));
         out.add(TerminalButton.of("adm-skillshop", EcosStyle.BOOK_COBALT + "技能上架",

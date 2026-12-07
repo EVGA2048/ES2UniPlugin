@@ -130,7 +130,7 @@ public final class TerminalHub {
     // Client bookmarks are separate from the seven-slot legacy navigation.
     public List<TerminalPage> bookmarkPages(Player player) {
         List<TerminalPage> out = new ArrayList<>();
-        for (String id : List.of("home-screen", "inbox", "contacts-app", "navigation-app",
+        for (String id : List.of("home-screen", "inbox", "contacts-app", "navigation-app", "transfer-app",
                 "wallet-app", "property-app", "services-app", "music", "rewards-app",
                 "equipment-app", "discovery-app", "link-app", "account", "admin", "admin-audit")) {
             if ("link-app".equals(id) && !Bukkit.getPluginManager().isPluginEnabled("ESLink")) continue;
