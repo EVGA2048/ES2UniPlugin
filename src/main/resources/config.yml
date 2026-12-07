@@ -8,7 +8,7 @@
 # ============================================================
 
 # 配置文件版本，请勿修改此项（插件会自动迁移；不会覆盖你改过的数值）
-config-version: 45
+config-version: 46
 
 # ── ECOS 网页终端（长期 Token；离线可看公屏/点歌）──────────────
 web:
@@ -337,6 +337,12 @@ terminal:
   client-ui:
     enabled: true
     protocol: 1
+    # 客户端模组自动更新：客户端 HELLO 里带上 mod 版本，服务端发现这里放的 jar 更新时，
+    # 通过 ecos:ui 通道分块下发；客户端退出游戏后自动替换，下次启动生效。
+    update:
+      enabled: true
+      # 相对 plugins/ES2UniPlugin/ 的目录，放 ecos-ui-<version>.jar
+      directory: "client"
 
 # ── 武器技能系统 ─────────────────────────────────────────────────────────────
 weapons:

@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -70,6 +71,13 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     private String publicationDate = "";
     private final UiRevision revisions;
 
+    /** 可选：plugins/ES2UniPlugin/client/ 下的最新客户端模组 jar，按需通过 ecos:ui 下发。 */
+    private byte[] modUpdateBytes;
+    private String modUpdateVersion = "";
+    private String modUpdateSha = "";
+    private int modUpdateChunks;
+    private final Map<UUID, String> modUpdateSent = new ConcurrentHashMap<>();
+
     public ClientUiBridge(ES2UniPlugin plugin) {
         this.plugin = plugin;
         this.revisions = new UiRevision(plugin.getDataFolder().toPath().resolve("ui-revision.properties"));
@@ -81,6 +89,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
             return;
         }
         loadDefinition();
+        loadModUpdate();
         Bukkit.getMessenger().registerIncomingPluginChannel(plugin, CHANNEL, this);
         Bukkit.getMessenger().registerOutgoingPluginChannel(plugin, CHANNEL);
         Bukkit.getPluginManager().registerEvents(this, plugin);
@@ -105,6 +114,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
     public boolean reload() {
         if (!installed) return false;
         boolean loaded = loadDefinition();
+        loadModUpdate();
         boolean useClient = plugin.getConfigManager().isClientUiEnabled() && isAutoMode();
         for (UUID id : modPlayers) {
             Player p = Bukkit.getPlayer(id);
@@ -226,6 +236,7 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         failedPlayers.remove(player.getUniqueId());
         boolean auto = isAutoMode();
         send(player, hello(auto, null));
+        sendModUpdateIfNeeded(player, msg);
         if (auto && !version.equals(clientVersion)) sendDefinition(player);
         if (auto) updateHud(player, true);
     }
@@ -718,6 +729,118 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         target.add(row);
     }
 
+    // ── 客户端模组更新 ───────────────────────────────────────────────────────
+
+    /** 从 plugins/ES2UniPlugin/client/ 读取最新的 ecos-ui-<version>.jar。 */
+    private void loadModUpdate() {
+        modUpdateBytes = null;
+        modUpdateVersion = "";
+        modUpdateSha = "";
+        modUpdateChunks = 0;
+        if (!plugin.getConfigManager().isClientUpdateEnabled()) {
+            return;
+        }
+        File dir = new File(plugin.getDataFolder(), plugin.getConfigManager().getClientUpdateDirectory());
+        File[] files = dir.listFiles((d, name) -> name.startsWith("ecos-ui-") && name.endsWith(".jar"));
+        File best = null;
+        String bestVersion = null;
+        if (files != null) {
+            for (File file : files) {
+                String name = file.getName();
+                String version = name.substring("ecos-ui-".length(), name.length() - ".jar".length());
+                if (!version.matches("[0-9A-Za-z._-]{1,40}")) continue;
+                if (bestVersion == null || compareVersions(version, bestVersion) > 0) {
+                    best = file;
+                    bestVersion = version;
+                }
+            }
+        }
+        if (best == null) {
+            plugin.getLogger().info("客户端更新: 未找到 " + dir.getPath() + "/ecos-ui-*.jar");
+            return;
+        }
+        try {
+            byte[] bytes = Files.readAllBytes(best.toPath());
+            if (bytes.length < 1024 || bytes.length > 5_000_000) {
+                plugin.getLogger().warning("客户端更新: 忽略异常的 jar 大小 " + bytes.length + "B: " + best.getName());
+                return;
+            }
+            String base64 = Base64.getEncoder().encodeToString(bytes);
+            modUpdateBytes = bytes;
+            modUpdateVersion = bestVersion;
+            modUpdateSha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            modUpdateChunks = (base64.length() + DEF_CHUNK - 1) / DEF_CHUNK;
+            plugin.getLogger().info("客户端更新: 已加载 " + best.getName()
+                    + " (" + bytes.length + "B, " + modUpdateChunks + " chunks)");
+        } catch (Throwable t) {
+            plugin.getLogger().warning("客户端更新: 读取 " + best.getName() + " 失败: " + t);
+        }
+    }
+
+    private void sendModUpdateIfNeeded(Player player, JsonObject hello) {
+        if (modUpdateBytes == null || modUpdateVersion.isBlank()) return;
+        if (!plugin.getConfigManager().isClientUpdateEnabled()) return;
+        String clientMod = str(hello, "mod");
+        if (clientMod.isBlank()) return;
+        if (compareVersions(clientMod, modUpdateVersion) >= 0) return;
+        if (modUpdateVersion.equals(modUpdateSent.get(player.getUniqueId()))) return;
+        if (sendModUpdate(player)) {
+            modUpdateSent.put(player.getUniqueId(), modUpdateVersion);
+            plugin.getLogger().info("客户端更新: 向 " + player.getName() + " 发送 "
+                    + clientMod + " → " + modUpdateVersion);
+        }
+    }
+
+    private boolean sendModUpdate(Player player) {
+        String base64 = Base64.getEncoder().encodeToString(modUpdateBytes);
+        String transfer = UUID.randomUUID().toString();
+        JsonObject begin = new JsonObject();
+        begin.addProperty("t", "MOD_UPDATE");
+        begin.addProperty("transfer", transfer);
+        begin.addProperty("version", modUpdateVersion);
+        begin.addProperty("sha256", modUpdateSha);
+        begin.addProperty("size", modUpdateBytes.length);
+        begin.addProperty("total", modUpdateChunks);
+        begin.addProperty("encodedLength", base64.length());
+        boolean delivered = send(player, begin);
+        for (int i = 0; i < modUpdateChunks; i++) {
+            int from = i * DEF_CHUNK;
+            int to = Math.min(base64.length(), from + DEF_CHUNK);
+            JsonObject chunk = new JsonObject();
+            chunk.addProperty("t", "MOD_CHUNK");
+            chunk.addProperty("transfer", transfer);
+            chunk.addProperty("i", i);
+            chunk.addProperty("data", base64.substring(from, to));
+            delivered = send(player, chunk) && delivered;
+        }
+        JsonObject end = new JsonObject();
+        end.addProperty("t", "MOD_UPDATE_END");
+        end.addProperty("transfer", transfer);
+        return send(player, end) && delivered;
+    }
+
+    /** 只比较数字段，0.9.10 > 0.9.9；非数字段按不区分大小写的字典序。 */
+    private static int compareVersions(String left, String right) {
+        String[] a = left.split("[^0-9A-Za-z]+");
+        String[] b = right.split("[^0-9A-Za-z]+");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            String x = i < a.length ? a[i] : "0";
+            String y = i < b.length ? b[i] : "0";
+            int compare;
+            if (x.matches("\\d+") && y.matches("\\d+")) {
+                try {
+                    compare = Integer.compare(Integer.parseInt(x), Integer.parseInt(y));
+                } catch (NumberFormatException overflow) {
+                    compare = x.length() != y.length() ? Integer.compare(x.length(), y.length()) : x.compareTo(y);
+                }
+            } else {
+                compare = x.compareToIgnoreCase(y);
+            }
+            if (compare != 0) return compare;
+        }
+        return 0;
+    }
+
     private void sendDefinition(Player player) {
         if (definitionBytes.length == 0) return;
         String transfer = UUID.randomUUID().toString();
@@ -1041,5 +1164,6 @@ public final class ClientUiBridge implements PluginMessageListener, Listener {
         modPlayers.remove(id);
         failedPlayers.remove(id);
         actionWindow.remove(id);
+        modUpdateSent.remove(id);
     }
 }
